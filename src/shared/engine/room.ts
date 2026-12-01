@@ -1113,6 +1113,14 @@ export class Room {
     if (sudoku.givens[i] !== 0) return;
 
     if (digit === 0) {
+      const existing = sudoku.entries.get(i);
+      if (!existing) return;
+      // Decrement stats for the entry being erased
+      const stats = sudoku.stats.get(player.id);
+      if (stats) {
+        if (existing.wrong) stats.wrong -= 1;
+        else stats.correct -= 1;
+      }
       if (!sudoku.entries.delete(i)) return;
       this.broadcast({ t: 'sudokuCell', i, digit: 0, by: player.id, wrong: false });
       this.touch();
@@ -1120,7 +1128,14 @@ export class Room {
     }
 
     const existing = sudoku.entries.get(i);
-    if (existing && existing.digit === digit) return;
+    if (existing) {
+      // Decrement stats for the existing entry being overwritten
+      const oldStats = sudoku.stats.get(player.id);
+      if (oldStats) {
+        if (existing.wrong) oldStats.wrong -= 1;
+        else oldStats.correct -= 1;
+      }
+    }
     const wrong = sudoku.solution[i] !== digit;
     sudoku.entries.set(i, { digit, by: player.id, wrong });
     const stats = sudoku.stats.get(player.id);
