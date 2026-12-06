@@ -48,6 +48,7 @@ export function SudokuBoard({
         const digit = given || entry?.digit || 0;
         const marks = digit ? [] : [...(notes?.get(i) ?? [])].sort((a, b) => a - b);
         const wrong = Boolean(entry?.wrong);
+        const locked = Boolean(entry && !wrong);
         const owner = entry ? players.get(entry.by) : undefined;
         const selectedCell = selected === i;
         const inScope =
@@ -61,6 +62,7 @@ export function SudokuBoard({
           'sudoku-cell',
           given ? 'sudoku-given' : '',
           entry && !wrong ? 'sudoku-entry' : '',
+          locked ? 'sudoku-locked' : '',
           wrong ? 'sudoku-wrong' : '',
           inScope ? 'sudoku-scope' : '',
           sameDigit ? 'sudoku-same' : '',
@@ -72,7 +74,7 @@ export function SudokuBoard({
           .filter(Boolean)
           .join(' ');
         const label = digit
-          ? `Row ${rowOf(i) + 1}, column ${colOf(i) + 1}, ${digit}${wrong ? ', wrong' : given ? ', given' : ''}`
+          ? `Row ${rowOf(i) + 1}, column ${colOf(i) + 1}, ${digit}${given ? ', given' : wrong ? ', wrong' : locked ? ', locked' : ''}`
           : marks.length
             ? `Row ${rowOf(i) + 1}, column ${colOf(i) + 1}, notes ${marks.join(' ')}`
             : `Row ${rowOf(i) + 1}, column ${colOf(i) + 1}, empty`;

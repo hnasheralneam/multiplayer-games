@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   SUDOKU_DIFFICULTIES,
   type PublicRoom,
@@ -26,6 +26,22 @@ function firstEmpty(givens: number[]): number | null {
   return null;
 }
 
+function isArrowKey(key: string): boolean {
+  return key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight';
+}
+
+function adjacentCell(from: number, key: string): number {
+  const row = Math.floor(from / 9);
+  const col = from % 9;
+  let nextRow = row;
+  let nextCol = col;
+  if (key === 'ArrowUp') nextRow = Math.max(0, row - 1);
+  if (key === 'ArrowDown') nextRow = Math.min(8, row + 1);
+  if (key === 'ArrowLeft') nextCol = Math.max(0, col - 1);
+  if (key === 'ArrowRight') nextCol = Math.min(8, col + 1);
+  return nextRow * 9 + nextCol;
+}
+
 export function SudokuGame({
   room,
   you,
@@ -49,6 +65,26 @@ export function SudokuGame({
       setNotesMode(false);
     }
   }, [sudoku?.id]);
+
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  // Arrow keys move the selection from anywhere on the page (e.g. after
+  // clicking the number pad), except while typing in a field.
+  useEffect(() => {
+    const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!isArrowKey(event.key)) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      const cell = selectedRef.current;
+      if (cell === null) return;
+      event.preventDefault();
+      setSelected(adjacentCell(cell, event.key));
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, []);
 
   const entries = useMemo(() => {
     const map = new Map<number, SudokuEntryView>();
@@ -75,6 +111,10 @@ export function SudokuGame({
   const wrongCells = [...entries.values()].filter((entry) => entry.wrong).length;
   const remaining = 81 - filled;
   const selectedGiven = selected !== null && Boolean(sudoku.givens[selected]);
+  const selectedEntry = selected !== null ? entries.get(selected) : undefined;
+  // Correct numbers are final on the server; reflect that here so the pad and
+  // erase never offer an action another player's point could hinge on.
+  const selectedLocked = Boolean(selectedEntry && !selectedEntry.wrong);
   const selectedDigit =
     selected === null ? 0 : sudoku.givens[selected] || entries.get(selected)?.digit || 0;
   const selectedNotes = selected !== null ? notes.get(selected) : undefined;
@@ -108,7 +148,7 @@ export function SudokuGame({
   };
 
   const put = (digit: number) => {
-    if (!canPlay || selected === null || selectedGiven) return;
+    if (!canPlay || selected === null || selectedGiven || selectedLocked) return;
     const cell = selected;
     if (notesMode) {
       toggleNote(digit);
@@ -124,7 +164,7 @@ export function SudokuGame({
   };
 
   const erase = () => {
-    if (!canPlay || selected === null || selectedGiven) return;
+    if (!canPlay || selected === null || selectedGiven || selectedLocked) return;
     const cell = selected;
     if (entries.has(cell)) {
       onEntry(cell, 0);
@@ -159,18 +199,6 @@ export function SudokuGame({
       event.preventDefault();
       erase();
       return;
-    }
-    if (event.key.startsWith('Arrow') && selected !== null) {
-      event.preventDefault();
-      const row = Math.floor(selected / 9);
-      const col = selected % 9;
-      let nextRow = row;
-      let nextCol = col;
-      if (event.key === 'ArrowUp') nextRow = Math.max(0, row - 1);
-      if (event.key === 'ArrowDown') nextRow = Math.min(8, row + 1);
-      if (event.key === 'ArrowLeft') nextCol = Math.max(0, col - 1);
-      if (event.key === 'ArrowRight') nextCol = Math.min(8, col + 1);
-      setSelected(nextRow * 9 + nextCol);
     }
   };
 
@@ -225,7 +253,7 @@ export function SudokuGame({
 
         <aside className="sudoku-side" aria-label="Number pad">
           <div className="sudoku-side-head">
-            <span>{selected === null ? 'Pick a cell' : selectedGiven ? 'Given' : `Row ${Math.floor(selected / 9) + 1}, col ${(selected % 9) + 1}`}</span>
+            <span>{selected === null ? 'Pick a cell' : selectedGiven ? 'Given' : selectedLocked ? 'Locked' : `Row ${Math.floor(selected / 9) + 1}, col ${(selected % 9) + 1}`}</span>
             <span className="sudoku-side-digit">{selectedDigit || '·'}</span>
           </div>
           <div className="sudoku-pad">
@@ -239,7 +267,10 @@ export function SudokuGame({
                   className={`sudoku-key ${placed >= 9 ? 'sudoku-key-done' : ''}`}
                   onClick={() => put(digit)}
                   disabled={
-                    !canPlay || selected === null || selectedGiven ||
+                    !canPlay ||
+                    selected === null ||
+                    selectedGiven ||
+                    selectedLocked ||
                     (notesMode && entries.has(selected))
                   }
                   aria-label={notesMode ? `Toggle note ${digit}` : `Enter ${digit}`}
@@ -267,6 +298,7 @@ export function SudokuGame({
                 !canPlay ||
                 selected === null ||
                 selectedGiven ||
+                selectedLocked ||
                 (!entries.has(selected) && !(selectedNotes && selectedNotes.size > 0))
               }
             >
@@ -274,11 +306,13 @@ export function SudokuGame({
             </button>
           </div>
           <p className="sudoku-help">
-            Tap a cell, then a number. Shift + number or N toggles pencil notes.
+            Tap a cell or steer with arrow keys, then a number. Shift + number or N toggles
+            pencil notes. Correct numbers lock and cannot be erased.
           </p>
           <div className="sudoku-legend">
             <span><i className="legend-dot legend-given" /> given</span>
             <span><i className="legend-dot legend-entry" /> filled</span>
+            <span><i className="legend-dot legend-locked" /> locked · final</span>
             <span><i className="legend-dot legend-wrong" /> needs fixing</span>
           </div>
         </aside>

@@ -333,6 +333,60 @@ describe('room flow', () => {
     expect(room.sudoku).toBeNull();
   });
 
+  it('locks correct sudoku entries against erasing and overwriting', () => {
+    const room = makeRoom({ game: 'sudoku', sudokuDifficulty: 'easy' });
+    const host = testClient();
+    const guest = testClient();
+    room.handleJoin(host, {
+      t: 'join',
+      code: 'K7QP',
+      name: 'Maya',
+      avatar: '🦊',
+      token: 'host-token'
+    });
+    room.handleJoin(guest, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
+    room.handleMessage(host, { t: 'start' });
+    vi.advanceTimersByTime(3_000);
+    expect(room.status).toBe('playing');
+
+    const sudoku = room.sudoku!;
+    const [hostId, guestId] = room.toPublic().players.map((player) => player.id);
+    const cell = sudoku.givens.findIndex((digit) => digit === 0);
+    const answer = sudoku.solution[cell];
+    const wrongDigit = (answer % 9) + 1;
+
+    room.handleMessage(host, { t: 'sudoku', i: cell, digit: answer });
+    expect(sudoku.entries.get(cell)).toEqual({ digit: answer, by: hostId, wrong: false });
+
+    // Nobody, not even the author, may erase a correct entry
+    for (const client of [guest, host]) {
+      vi.advanceTimersByTime(40);
+      room.handleMessage(client, { t: 'sudoku', i: cell, digit: 0 });
+      expect(sudoku.entries.get(cell)?.digit).toBe(answer);
+    }
+
+    // ...or overwrite it with their own number to claim the point
+    vi.advanceTimersByTime(40);
+    room.handleMessage(guest, { t: 'sudoku', i: cell, digit: wrongDigit });
+    expect(sudoku.entries.get(cell)).toEqual({ digit: answer, by: hostId, wrong: false });
+    expect(sudoku.stats.get(hostId)).toEqual({ correct: 1, wrong: 0 });
+    expect(sudoku.stats.get(guestId)).toEqual({ correct: 0, wrong: 0 });
+
+    // Wrong entries stay fixable, and the erase is charged to the entry's owner
+    const other = sudoku.givens.findIndex(
+      (digit, index) => digit === 0 && index !== cell
+    );
+    const wrongForOther = (sudoku.solution[other] % 9) + 1;
+    vi.advanceTimersByTime(40);
+    room.handleMessage(host, { t: 'sudoku', i: other, digit: wrongForOther });
+    expect(sudoku.entries.get(other)?.wrong).toBe(true);
+    vi.advanceTimersByTime(40);
+    room.handleMessage(guest, { t: 'sudoku', i: other, digit: 0 });
+    expect(sudoku.entries.has(other)).toBe(false);
+    expect(sudoku.stats.get(hostId)).toEqual({ correct: 1, wrong: 0 });
+    expect(sudoku.stats.get(guestId)).toEqual({ correct: 0, wrong: 0 });
+  });
+
   it('deals a shared Klondike table and records draws', () => {
     const room = makeRoom({ game: 'klondike', klondikeDraw: 1 });
     const host = testClient();
