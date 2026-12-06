@@ -23,7 +23,7 @@ interface Props {
   mahjong: PublicMahjong;
   selected: number | null;
   disabled?: boolean;
-  selectionsByTile?: Map<number, Array<{ id: string; color: string; name: string }>>;
+  selectionsByTile?: Map<number, Array<{ id: string; color: string; name: string; self?: boolean }>>;
   onSelect: (index: number | null) => void;
   onMatch: (a: number, b: number) => void;
   onCursor?: (x: number, y: number) => void;
@@ -192,10 +192,11 @@ export function MahjongBoard({
         const pos = layout.positions[index];
         const free = freeSet.has(index);
         const isSelected = selected === index;
-        const remoteSelectors = selectionsByTile?.get(index) ?? [];
+        const selectors = selectionsByTile?.get(index) ?? [];
+        const others = selectors.filter((selector) => !selector.self);
         const remoteLabel =
-          remoteSelectors.length > 0
-            ? `, selected by ${remoteSelectors.map((selector) => selector.name).join(', ')}`
+          others.length > 0
+            ? `, selected by ${others.map((selector) => selector.name).join(', ')}`
             : '';
         return (
           <button
@@ -216,15 +217,24 @@ export function MahjongBoard({
             aria-pressed={isSelected}
           >
             <TileFace type={type} />
-            {remoteSelectors.length > 0 && (
-              <span className="mj-tile-remote-outlines" aria-hidden="true">
-                {remoteSelectors.map((selector, ring) => (
-                  <span
-                    key={selector.id}
-                    className="mj-tile-remote-outline"
-                    style={{ borderColor: selector.color, inset: `${-2 - ring * 2}px` }}
-                  />
-                ))}
+            {selectors.length > 0 && (
+              <span className="mj-tile-select-outlines" aria-hidden="true">
+                {selectors.map((selector, ring) => {
+                  // Drawn inside the tile face so neighbouring tiles in the
+                  // stack can never overlap the border.
+                  const inset = 1 + ring * 5;
+                  return (
+                    <span
+                      key={selector.id}
+                      className="mj-tile-select-outline"
+                      style={{
+                        borderColor: selector.color,
+                        inset: `${inset}px`,
+                        borderRadius: Math.max(3, 7 - inset)
+                      }}
+                    />
+                  );
+                })}
               </span>
             )}
           </button>

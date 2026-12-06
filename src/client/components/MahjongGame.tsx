@@ -66,7 +66,10 @@ export function MahjongGame({
   };
 
   const playersById = new Map(room.players.map((player) => [player.id, player]));
-  const selectionsByTile = new Map<number, Array<{ id: string; color: string; name: string }>>();
+  const selectionsByTile = new Map<
+    number,
+    Array<{ id: string; color: string; name: string; self?: boolean }>
+  >();
   for (const selection of mahjong.selections) {
     if (selection.by === you.id) continue;
     if (mahjong.tiles[selection.i] < 0) continue;
@@ -75,6 +78,13 @@ export function MahjongGame({
     const list = selectionsByTile.get(selection.i) ?? [];
     list.push({ id: player.id, color: player.color, name: player.name });
     selectionsByTile.set(selection.i, list);
+  }
+  // Own pick, rendered immediately from local state so it never waits on the
+  // server echo; everyone else sees it through the synced selections above.
+  if (selected !== null && selected < mahjong.tiles.length && mahjong.tiles[selected] >= 0) {
+    const list = selectionsByTile.get(selected) ?? [];
+    list.push({ id: you.id, color: you.color, name: you.name, self: true });
+    selectionsByTile.set(selected, list);
   }
 
   return (
@@ -150,8 +160,9 @@ export function MahjongGame({
           <p className="mahjong-help">
             Find two matching tiles that each have an open left or right edge and nothing
             resting on top, then tap both. Nothing marks which tiles are free — reading the
-            edges of the stack is the game. Your pick gets a ring; a tablemate's pick is
-            outlined in their color. Buried tiles just shake when you try them.
+            edges of the stack is the game. Every pick is framed by a thick border in the
+            color of the player who picked it — yours included. Buried tiles just shake
+            when you try them.
           </p>
           <div className="mahjong-side-stats">
             <div>

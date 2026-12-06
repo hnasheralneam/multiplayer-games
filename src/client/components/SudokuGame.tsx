@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SUDOKU_DIFFICULTIES,
   type PublicRoom,
@@ -26,20 +26,36 @@ function firstEmpty(givens: number[]): number | null {
   return null;
 }
 
-function isArrowKey(key: string): boolean {
-  return key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight';
+// Arrow vectors by key name (main block) plus numpad codes so the 4/6/8/2
+// cluster steers even with NumLock off, where browsers report Home/End/
+// Prior/Next; the diagonals move both axes. A digit in event.key always wins
+// (that is NumLock ON), so numpad numbers still enter numbers.
+const NAV_DIRS: Record<string, [number, number]> = {
+  ArrowUp: [-1, 0],
+  ArrowRight: [0, 1],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  Numpad8: [-1, 0],
+  Numpad9: [-1, 1],
+  Numpad6: [0, 1],
+  Numpad3: [1, 1],
+  Numpad2: [1, 0],
+  Numpad1: [1, -1],
+  Numpad4: [0, -1],
+  Numpad7: [-1, -1]
+};
+
+function navDir(event: { key: string; code?: string }): [number, number] | null {
+  if (/^[0-9]$/.test(event.key)) return null;
+  if (NAV_DIRS[event.key]) return NAV_DIRS[event.key];
+  if (event.code && NAV_DIRS[event.code]) return NAV_DIRS[event.code];
+  return null;
 }
 
-function adjacentCell(from: number, key: string): number {
-  const row = Math.floor(from / 9);
-  const col = from % 9;
-  let nextRow = row;
-  let nextCol = col;
-  if (key === 'ArrowUp') nextRow = Math.max(0, row - 1);
-  if (key === 'ArrowDown') nextRow = Math.min(8, row + 1);
-  if (key === 'ArrowLeft') nextCol = Math.max(0, col - 1);
-  if (key === 'ArrowRight') nextCol = Math.min(8, col + 1);
-  return nextRow * 9 + nextCol;
+function moveCell(from: number, dir: [number, number]): number {
+  const row = Math.min(8, Math.max(0, Math.floor(from / 9) + dir[0]));
+  const col = Math.min(8, Math.max(0, (from % 9) + dir[1]));
+  return row * 9 + col;
 }
 
 export function SudokuGame({
@@ -66,22 +82,15 @@ export function SudokuGame({
     }
   }, [sudoku?.id]);
 
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
+  // Set during render to the latest keydown logic; the window listener below
+  // is registered once on mount and just forwards events to it.
+  const keysRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
 
-  // Arrow keys move the selection from anywhere on the page (e.g. after
-  // clicking the number pad), except while typing in a field.
+  // The keyboard works from anywhere on the page, not just when the board has
+  // focus: clicking the number pad (or any button) moves focus away from the
+  // stage, and keys would otherwise stop doing anything.
   useEffect(() => {
-    const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (!isArrowKey(event.key)) return;
-      const target = event.target as Element | null;
-      if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-      const cell = selectedRef.current;
-      if (cell === null) return;
-      event.preventDefault();
-      setSelected(adjacentCell(cell, event.key));
-    };
+    const onWindowKeyDown = (event: globalThis.KeyboardEvent) => keysRef.current(event);
     window.addEventListener('keydown', onWindowKeyDown);
     return () => window.removeEventListener('keydown', onWindowKeyDown);
   }, []);
@@ -178,8 +187,22 @@ export function SudokuGame({
     });
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+  keysRef.current = (event: globalThis.KeyboardEvent) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Leave the keys to text fields and open modals.
+    const target = event.target as Element | null;
+    if (
+      target?.closest?.(
+        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .modal-backdrop'
+      )
+    ) return;
+    const dir = navDir(event);
+    if (dir) {
+      if (selected === null) return;
+      event.preventDefault();
+      setSelected(moveCell(selected, dir));
+      return;
+    }
     if (event.key === 'n' || event.key === 'N') {
       event.preventDefault();
       setNotesMode((mode) => !mode);
@@ -198,7 +221,6 @@ export function SudokuGame({
     if (event.key === 'Backspace' || event.key === 'Delete' || event.key === '0') {
       event.preventDefault();
       erase();
-      return;
     }
   };
 
@@ -229,7 +251,7 @@ export function SudokuGame({
       />
 
       <div className="sudoku-layout">
-        <div className="sudoku-stage" onKeyDown={onKeyDown}>
+        <div className="sudoku-stage">
           <SudokuBoard
             givens={sudoku.givens}
             entries={entries}
@@ -306,8 +328,8 @@ export function SudokuGame({
             </button>
           </div>
           <p className="sudoku-help">
-            Tap a cell or steer with arrow keys, then a number. Shift + number or N toggles
-            pencil notes. Correct numbers lock and cannot be erased.
+            Tap a cell or steer with the arrows (or numpad 2/4/6/8), then a number. Shift +
+            number or N toggles pencil notes. Correct numbers lock and cannot be erased.
           </p>
           <div className="sudoku-legend">
             <span><i className="legend-dot legend-given" /> given</span>

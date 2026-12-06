@@ -3424,9 +3424,15 @@ body.modal-open {
 
 .mahjong-board {
   position: relative;
+  /* Each tile carries a big z-index (layer * 1000) so upper stacks sit above
+     lower ones. Without its own stacking context those numbers escape into
+     the page one and punch through everything above the board — the stage's
+     overlays first, then the modals at z-index 80. */
+  isolation: isolate;
   width: 100%;
   min-width: 420px;
   margin: 0 auto;
+  container-type: inline-size;
 }
 
 .mj-tile {
@@ -3497,24 +3503,27 @@ body.modal-open {
   border-color: var(--accent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 0 0 2px var(--accent-line);
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .mahjong-board > .presence-layer {
   z-index: 5000;
 }
 
-.mj-tile-remote-outlines {
+.mj-tile-select-outlines {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
 }
 
-.mj-tile-remote-outline {
+/* Thick per-player selection frame, drawn on the tile face itself. */
+.mj-tile-select-outline {
   position: absolute;
-  border: 2px solid;
-  border-radius: 9px;
+  border: 4px solid;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    0 0 0 1px rgba(28, 28, 25, 0.3);
 }
 
 .mj-tile-shake {
@@ -3600,6 +3609,25 @@ body.modal-open {
 .mj-face-flower,
 .mj-face-season {
   font-size: 1.55em;
+}
+
+/* The pip faces scale with the tile (they are percentage grids with 10 %
+   padding), so the CJK glyphs should claim the same share of the face. The
+   board is a size container and one tile is 100cqw / --mj-cols wide: a base
+   em at 40 % of that puts the stacked character-suit pair at ~80 % of the
+   tile height (like the pip grids fill their box), and the single-character
+   faces at ~60 % of the width. Overrides sit after the em rules they raise. */
+@supports (font-size: 1cqw) {
+  .mj-face {
+    font-size: min(calc(100cqw / var(--mj-cols) * 0.4), 40px);
+  }
+
+  .mj-face-wind,
+  .mj-face-dragon,
+  .mj-face-flower,
+  .mj-face-season {
+    font-size: min(calc(100cqw / var(--mj-cols) * 0.62), 62px);
+  }
 }
 
 .mj-face-wind {
