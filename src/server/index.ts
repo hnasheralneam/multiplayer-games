@@ -9,6 +9,7 @@ import { normalizeCode, type ServerMessage } from '../shared/types';
 import { defaultDescription, defaultTitle, injectMeta } from './meta';
 import { RoomRegistry, type CreateInput } from './registry';
 import { parseClientMessage } from './protocol';
+import { openTelemetry, telemetryFile } from './telemetry';
 import type { Client } from './client';
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -18,7 +19,8 @@ const INDEX_PATH = path.join(CLIENT_DIR, 'index.html');
 const ASSET_DIR = path.join(CLIENT_DIR, 'assets');
 const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN?.replace(/\/+$/, '');
 
-const registry = new RoomRegistry();
+const telemetry = openTelemetry();
+const registry = new RoomRegistry(telemetry);
 const sockets = new Set<WebSocket>();
 const joinAttempts = new Map<string, number[]>();
 
@@ -380,6 +382,7 @@ async function shutdown(signal: string): Promise<void> {
   clearInterval(sweeper);
   clearInterval(heartbeat);
   registry.closeAll();
+  telemetry?.close();
   await app.close().catch(() => undefined);
   process.exit(0);
 }
@@ -399,4 +402,5 @@ for (const addresses of Object.values(networkInterfaces())) {
   }
 }
 if (PUBLIC_ORIGIN) console.log(`  public: ${PUBLIC_ORIGIN}`);
+console.log(`  stats:  ${telemetryFile() ?? 'off (set TELEMETRY_DB)'}`);
 console.log('');

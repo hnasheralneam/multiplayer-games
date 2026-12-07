@@ -1,5 +1,12 @@
 import { hashToken, newId, newToken, randInt } from './crypto';
 import type { Client } from './client';
+import type {
+  TelemetryCloseReason,
+  TelemetryEvent,
+  TelemetryLeaveReason,
+  TelemetryScore,
+  TelemetrySink
+} from './telemetry';
 
 export { hashToken, newToken } from './crypto';
 import {
@@ -108,6 +115,8 @@ interface Player {
   client: Client | null;
   connected: boolean;
   joinedAt: number;
+  /** Set once telemetry has reported this seat as gone. */
+  leftAt?: number;
   removeAt?: number;
   lastActionAt: number;
   lastCursorAt: number;
@@ -201,8 +210,75 @@ export function sanitizeName(raw: string): string {
     .slice(0, 16);
 }
 
+/** Ratio fields (like a Minesweeper share) are stored at three decimals. */
+function ratio(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/** The per-seat numbers from a finished round, in that game's own units. */
+function resultScores(result: GameResult): TelemetryScore[] {
+  switch (result.game) {
+    case 'minesweeper':
+      return result.stats.map((stat) => ({
+        playerId: stat.playerId,
+        name: stat.name,
+        score: {
+          cells: stat.cells,
+          flags: stat.flags,
+          minesHit: stat.minesHit,
+          share: ratio(stat.share)
+        }
+      }));
+    case 'sudoku':
+      return result.stats.map((stat) => ({
+        playerId: stat.playerId,
+        name: stat.name,
+        score: { correct: stat.correct, wrong: stat.wrong }
+      }));
+    case 'klondike':
+    case 'freecell':
+      return result.stats.map((stat) => ({
+        playerId: stat.playerId,
+        name: stat.name,
+        score: { moves: stat.moves }
+      }));
+    case 'mahjong':
+      return result.stats.map((stat) => ({
+        playerId: stat.playerId,
+        name: stat.name,
+        score: { matches: stat.matches }
+      }));
+  }
+}
+
+/** What made a round interesting, next to the game itself. */
+function roundDetails(settings: RoomSettings): Record<string, string | number> {
+  switch (settings.game) {
+    case 'sudoku':
+      return { difficulty: settings.sudokuDifficulty };
+    case 'klondike':
+    case 'freecell':
+      return { variant: settings.game, draw: settings.klondikeDraw };
+    case 'mahjong':
+      return { layout: settings.mahjongLayout };
+    default:
+      return {
+        preset: settings.preset,
+        width: settings.width,
+        height: settings.height,
+        mines: settings.mines,
+        lives: settings.lives
+      };
+  }
+}
+
 export class Room {
   readonly code: string;
+  /**
+   * Stable internal id. Room codes get reused once an old room is gone, so
+   * telemetry rows are keyed on this instead of `code`.
+   */
+  readonly id: string;
   readonly createdAt: number;
   settings: RoomSettings;
   status: RoomStatus = 'lobby';
@@ -232,18 +308,28 @@ export class Room {
     settings: RoomSettings,
     pendingHostHash: string | null,
     onDestroy: (code: string) => void,
-    opts: { solo?: boolean } = {}
+    opts: { solo?: boolean; telemetry?: TelemetrySink; telemetryId?: string } = {}
   ) {
     this.code = code;
+    this.id = opts.telemetryId ?? newId();
     this.settings = settings;
     this.pendingHostHash = pendingHostHash;
     this.onDestroy = onDestroy;
+    this.telemetry = opts.telemetry;
     this.solo = Boolean(opts.solo);
     this.createdAt = Date.now();
     this.lastActivity = this.createdAt;
+    this.trace({ t: 'room_created', roomId: this.id, code, at: this.createdAt, settings });
   }
 
   private readonly solo: boolean;
+
+  private readonly telemetry: TelemetrySink | undefined;
+
+  /** Telemetry is never allowed to break a game, so the sink swallows errors. */
+  private trace(event: TelemetryEvent): void {
+    this.telemetry?.emit(event);
+  }
 
   private touch(): void {
     this.lastActivity = Date.now();
@@ -480,7 +566,7 @@ export class Room {
       client.roomCode = this.code;
       client.playerId = existing.id;
       client.role = 'player';
-      this.spectators.delete(client.id);
+      this.markSpectatorLeft(client);
       existing.client = client;
       existing.connected = true;
       existing.removeAt = undefined;
@@ -498,6 +584,13 @@ export class Room {
       this.sendWelcome(client, existing);
       this.broadcastRoom(client);
       this.touch();
+      this.trace({
+        t: 'presence',
+        roomId: this.id,
+        playerId: existing.id,
+        kind: 'reconnect',
+        at: Date.now()
+      });
       return;
     }
 
@@ -542,7 +635,7 @@ export class Room {
     };
 
     this.players.set(player.id, player);
-    this.spectators.delete(client.id);
+    this.markSpectatorLeft(client);
     client.roomCode = this.code;
     client.playerId = player.id;
     client.role = 'player';
@@ -566,6 +659,17 @@ export class Room {
       this.mahjong.stats.set(player.id, 0);
     }
 
+    this.trace({
+      t: 'player_joined',
+      roomId: this.id,
+      playerId: player.id,
+      name: player.name,
+      avatar: player.avatar,
+      role: 'player',
+      isHost: this.hostId === player.id,
+      at: player.joinedAt
+    });
+
     this.resumeIfPaused();
     this.sendWelcome(client, player, playerToken);
     this.broadcastRoom(client);
@@ -577,6 +681,16 @@ export class Room {
     client.roomCode = this.code;
     client.playerId = undefined;
     client.role = 'spectator';
+    this.trace({
+      t: 'player_joined',
+      roomId: this.id,
+      playerId: client.id,
+      name: 'Watcher',
+      avatar: AVATARS[0],
+      role: 'spectator',
+      isHost: false,
+      at: Date.now()
+    });
     this.sendWelcome(client, null, undefined, notice);
     this.broadcastRoom(client);
     this.touch();
@@ -829,6 +943,19 @@ export class Room {
     this.resumeAt = undefined;
     if (this.resultsTimer) clearTimeout(this.resultsTimer);
     this.resultsTimer = undefined;
+    const active = this.round ?? this.sudoku ?? this.solitaire ?? this.mahjong;
+    if (active) {
+      this.trace({
+        t: 'round_started',
+        roomId: this.id,
+        roundId: active.id,
+        game: this.settings.game,
+        at: active.startedAt,
+        playerCount: this.players.size,
+        settings: this.settings,
+        details: roundDetails(this.settings)
+      });
+    }
     this.touch();
     this.broadcastRoom();
   }
@@ -1094,6 +1221,7 @@ export class Room {
         .map(([i, by]) => ({ i, by })),
       stats
     };
+    this.traceRoundEnd(round.id, round.startedAt);
     this.scheduleResultsReturn();
     this.touch();
     this.broadcastRoom(undefined, true);
@@ -1197,6 +1325,7 @@ export class Room {
       solution: sudoku.solution,
       stats
     };
+    this.traceRoundEnd(sudoku.id, sudoku.startedAt);
     this.scheduleResultsReturn();
     this.touch();
     this.broadcastRoom(undefined, true);
@@ -1315,6 +1444,7 @@ export class Room {
       passes: solitaire.state.passes,
       stats
     } satisfies SolitaireResult;
+    this.traceRoundEnd(solitaire.id, solitaire.startedAt);
     this.scheduleResultsReturn();
     this.touch();
     this.broadcastRoom(undefined, true);
@@ -1426,6 +1556,96 @@ export class Room {
     this.broadcastRoom(undefined, true);
   }
 
+  /**
+   * Reports the round that just filled `lastResult`. Scores keep whatever
+   * units the game uses; the sink stores them as JSON.
+   */
+  private traceRoundEnd(roundId: string, startedAt: number): void {
+    const result = this.lastResult;
+    if (!result) return;
+    this.trace({
+      t: 'round_ended',
+      roomId: this.id,
+      roundId,
+      game: result.game,
+      at: result.endedAt,
+      startedAt,
+      result: result.result,
+      scores: resultScores(result)
+    });
+  }
+
+  /**
+   * A round that never reached a result: the room closed or emptied out while
+   * it was still going. Called before the live round objects are dropped.
+   */
+  private traceAbandonedRound(): void {
+    if (!this.telemetry || this.status !== 'playing') return;
+    const now = Date.now();
+    if (this.round) {
+      const round = this.round;
+      this.trace({
+        t: 'round_ended',
+        roomId: this.id,
+        roundId: round.id,
+        game: 'minesweeper',
+        at: now,
+        startedAt: round.startedAt,
+        result: 'abandoned',
+        scores: this.sortedPlayers().map((player) => {
+          const stat = round.stats.get(player.id) ?? { cells: 0, minesHit: 0 };
+          let flags = 0;
+          for (const owner of round.flags.values()) if (owner === player.id) flags += 1;
+          return {
+            playerId: player.id,
+            name: player.name,
+            score: { cells: stat.cells, flags, minesHit: stat.minesHit }
+          };
+        })
+      });
+      return;
+    }
+    if (this.sudoku) {
+      const sudoku = this.sudoku;
+      this.trace({
+        t: 'round_ended',
+        roomId: this.id,
+        roundId: sudoku.id,
+        game: 'sudoku',
+        at: now,
+        startedAt: sudoku.startedAt,
+        result: 'abandoned',
+        scores: this.sortedPlayers().map((player) => {
+          const stat = sudoku.stats.get(player.id) ?? { correct: 0, wrong: 0 };
+          return {
+            playerId: player.id,
+            name: player.name,
+            score: { correct: stat.correct, wrong: stat.wrong }
+          };
+        })
+      });
+      return;
+    }
+    const solitaire = this.solitaire;
+    const mahjong = this.mahjong;
+    const shared = solitaire ?? mahjong;
+    if (!shared) return;
+    this.trace({
+      t: 'round_ended',
+      roomId: this.id,
+      roundId: shared.id,
+      game: solitaire ? solitaire.state.variant : 'mahjong',
+      at: now,
+      startedAt: shared.startedAt,
+      result: 'abandoned',
+      scores: this.sortedPlayers().map((player) => {
+        const value = shared.stats.get(player.id) ?? 0;
+        const score: Record<string, number> = solitaire ? { moves: value } : { matches: value };
+        return { playerId: player.id, name: player.name, score };
+      })
+    });
+  }
+
   private scheduleResultsReturn(): void {
     if (this.resultsTimer) clearTimeout(this.resultsTimer);
     this.resultsEndsAt = Date.now() + RESULTS_RETURN_MS;
@@ -1445,6 +1665,7 @@ export class Room {
   }
 
   private transitionToLobby(keepResult: boolean): void {
+    this.traceAbandonedRound();
     if (this.resultsTimer) clearTimeout(this.resultsTimer);
     if (this.countdownTimer) clearTimeout(this.countdownTimer);
     this.resultsTimer = undefined;
@@ -1478,7 +1699,7 @@ export class Room {
 
   private handleLeave(client: Client): void {
     if (client.role === 'spectator') {
-      this.spectators.delete(client.id);
+      this.markSpectatorLeft(client);
       this.broadcastRoom(client);
       this.touch();
       return;
@@ -1493,6 +1714,7 @@ export class Room {
   private removePlayer(player: Player, explicit: boolean): void {
     const wasHost = player.id === this.hostId;
     this.players.delete(player.id);
+    this.markLeft(player, explicit ? 'left' : 'timed_out');
     this.mahjong?.selections.delete(player.id);
     if (wasHost) {
       if (this.hostTimer) clearTimeout(this.hostTimer);
@@ -1506,6 +1728,7 @@ export class Room {
       }
     }
     if (this.players.size === 0) {
+      this.traceAbandonedRound();
       this.hostId = null;
       this.status = 'lobby';
       this.round = null;
@@ -1531,7 +1754,7 @@ export class Room {
   disconnect(client: Client): void {
     if (this.destroyed) return;
     if (client.role === 'spectator') {
-      if (this.spectators.delete(client.id)) this.broadcastRoom(client);
+      if (this.markSpectatorLeft(client)) this.broadcastRoom(client);
       return;
     }
     const player = this.players.get(client.playerId ?? '');
@@ -1540,6 +1763,7 @@ export class Room {
     player.connected = false;
     player.removeAt = Date.now() + (this.status === 'playing' ? PLAYING_SEAT_TTL_MS : LOBBY_SEAT_TTL_MS);
     this.mahjong?.selections.delete(player.id);
+    this.trace({ t: 'presence', roomId: this.id, playerId: player.id, kind: 'disconnect', at: Date.now() });
 
     this.broadcast({ t: 'cursor', id: player.id, x: -1, y: -1, leave: true }, client);
     if (player.id === this.hostId) this.scheduleHostMigration();
@@ -1580,30 +1804,59 @@ export class Room {
       return;
     }
     const host = this.hostPlayer();
-    this.destroy(`${host?.name ?? 'The host'} closed the room.`);
+    this.destroy(`${host?.name ?? 'The host'} closed the room.`, 'host_closed');
   }
 
-  destroy(message: string): void {
+  destroy(message: string, reason: TelemetryCloseReason = 'closed'): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.traceAbandonedRound();
     if (this.hostTimer) clearTimeout(this.hostTimer);
     if (this.countdownTimer) clearTimeout(this.countdownTimer);
     if (this.resultsTimer) clearTimeout(this.resultsTimer);
     this.hostTimer = undefined;
     this.countdownTimer = undefined;
     this.resultsTimer = undefined;
+    const now = Date.now();
+    const left: TelemetryLeaveReason = reason === 'server_restart' ? 'server_restart' : 'room_closed';
     for (const player of this.players.values()) {
+      this.markLeft(player, left, now);
       if (player.client) {
         player.client.send({ t: 'closed', message });
         player.client.close(4003, 'closed');
       }
     }
-    for (const spectator of this.spectators.values()) {
+    for (const spectator of [...this.spectators.values()]) {
+      this.markSpectatorLeft(spectator, left);
       spectator.send({ t: 'closed', message });
       spectator.close(4003, 'closed');
     }
+    this.trace({
+      t: 'room_closed',
+      roomId: this.id,
+      at: now,
+      lastActivityAt: this.lastActivity,
+      reason
+    });
     this.spectators.clear();
     this.onDestroy(this.code);
+  }
+
+  /** Reports a seat as gone, at most once. Solo tabs have no sink to tell. */
+  private markLeft(player: Player, reason: TelemetryLeaveReason, at = Date.now()): void {
+    if (player.leftAt) return;
+    player.leftAt = at;
+    this.trace({ t: 'player_left', roomId: this.id, playerId: player.id, at, reason });
+  }
+
+  /**
+   * A watcher has no held seat, so a dropped connection is them leaving.
+   * Returns false when this client was not watching at all.
+   */
+  private markSpectatorLeft(client: Client, reason: TelemetryLeaveReason = 'left'): boolean {
+    if (!this.spectators.delete(client.id)) return false;
+    this.trace({ t: 'player_left', roomId: this.id, playerId: client.id, at: Date.now(), reason });
+    return true;
   }
 
   sweep(now: number): void {
@@ -1612,6 +1865,7 @@ export class Room {
       if (!player.connected && player.removeAt && player.removeAt <= now) {
         const wasHost = player.id === this.hostId;
         this.players.delete(player.id);
+        this.markLeft(player, 'timed_out', now);
         removed = true;
         if (wasHost) {
           if (this.hostTimer) clearTimeout(this.hostTimer);
@@ -1622,6 +1876,7 @@ export class Room {
     }
     if (removed) {
       if (this.players.size === 0) {
+        this.traceAbandonedRound();
         this.hostId = null;
         this.status = 'lobby';
         this.round = null;

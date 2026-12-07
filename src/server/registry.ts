@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
@@ -15,6 +15,7 @@ import {
 } from '../shared/types';
 import { isMahjongLayout } from '../shared/mahjong';
 import { randInt, setTokenHash } from '../shared/engine/crypto';
+import type { TelemetrySink } from '../shared/engine/telemetry';
 import { Room, defaultSettings, hashToken, newToken } from '../shared/engine/room';
 
 // The engine stores resume tokens hashed. Web Crypto's digest is async, so
@@ -42,6 +43,8 @@ export type CreateResult =
 export class RoomRegistry {
   readonly rooms = new Map<string, Room>();
   private creates = new Map<string, number[]>();
+
+  constructor(private readonly telemetry?: TelemetrySink) {}
 
   create(ip: string, input: CreateInput = {}): CreateResult {
     if (!this.allowCreate(ip)) return { ok: false, reason: 'rate_limited' };
@@ -89,9 +92,15 @@ export class RoomRegistry {
     if (!code) return { ok: false, reason: 'no_code' };
 
     const token = newToken();
-    const room = new Room(code, settings, hashToken(token), (closedCode) => {
-      this.rooms.delete(closedCode);
-    });
+    const room = new Room(
+      code,
+      settings,
+      hashToken(token),
+      (closedCode) => {
+        this.rooms.delete(closedCode);
+      },
+      { telemetry: this.telemetry, telemetryId: randomUUID() }
+    );
     this.rooms.set(code, room);
     return { ok: true, code, token };
   }
@@ -105,7 +114,7 @@ export class RoomRegistry {
     for (const [code, room] of this.rooms) {
       room.sweep(now);
       if (room.isExpired(now)) {
-        room.destroy('This room closed after a quiet day. Start a new one.');
+        room.destroy('This room closed after a quiet day. Start a new one.', 'expired');
         this.rooms.delete(code);
       }
     }
@@ -118,7 +127,7 @@ export class RoomRegistry {
 
   closeAll(): void {
     for (const room of this.rooms.values()) {
-      room.destroy('The server is restarting. Start a new room in a moment.');
+      room.destroy('The server is restarting. Start a new room in a moment.', 'server_restart');
     }
     this.rooms.clear();
   }

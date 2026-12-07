@@ -38,9 +38,9 @@ The link is the product: create a room, show the QR or say the code, and everyon
 ## Stack
 
 - **Client:** React 19, TypeScript, Vite, plain CSS, `qrcode` for the invite QR.
-- **Server:** Node.js 22, Fastify 5, `@fastify/websocket` (ws), Zod for message validation.
+- **Server:** Node.js 22, Fastify 5, `@fastify/websocket` (ws), Zod for message validation, `node:sqlite` for the room history.
 - **One engine, two homes:** the room and game logic (`src/shared/engine/`) is transport-agnostic and runs inside the server for multiplayer rooms and inside the browser for solo rooms. There is a single implementation of every rule.
-- **No database:** rooms are ephemeral. A server restart closes live rooms; start a new one.
+- **No database for game state:** rooms are ephemeral, and a server restart closes live rooms. The only thing written to disk is the append-only room history described in [Telemetry](#telemetry).
 - **No accounts:** guests get a random name, an avatar, a color, and a per-room resume token in `localStorage`.
 
 ## Run it
@@ -92,6 +92,7 @@ For a public deployment, set `PUBLIC_ORIGIN` so link previews and OG tags use th
 | `PUBLIC_ORIGIN` | request origin | Canonical origin for OG URLs, e.g. `https://play.example` |
 | `CLIENT_DIR` | `dist/client` | Built client directory |
 | `TRUST_PROXY` | unset | Set to `1` when running behind a trusted reverse proxy |
+| `TELEMETRY_DB` | `data/telemetry.db` | Room history file. Set to `off` to disable it |
 
 ## How a room works
 
@@ -167,6 +168,7 @@ src/
     index.ts       HTTP, static files, OG meta, WebSocket upgrade
     room.ts        room state machine, game selection, intents, host migration
     registry.ts    room codes, creation limits, TTL sweep
+    telemetry.ts   SQLite sink for the room history
     board.ts       mine placement, flood fill, numbers
     sudoku.ts      Sudoku generator, solver, completion check
     solitaire.ts   Klondike and FreeCell deal, move validation, win check
@@ -176,21 +178,95 @@ src/
 tests live beside the source as *.test.ts
 ```
 
+## Telemetry
+
+Every room writes its history to a SQLite file as it goes, so "how many people
+played this week" is a query, not a guess. The game only writes: nothing reads
+the database, and if it cannot be opened the server says so at boot and carries
+on without it. The directory is created on demand.
+
+It uses the SQLite binding built into Node, so it needs Node 22.13 or newer. On
+an older runtime the server logs one line and runs without history — the game
+itself never depends on it. Node still prints an experimental-feature warning for
+this module at startup; that is the binding talking, not a broken install.
+
+```bash
+sqlite3 data/telemetry.db
+```
+
+| Table | What it holds |
+|---|---|
+| `rooms` | One row per room instance: code, settings, when it opened, closed, and why |
+| `players` | One row per seat or watcher: name, avatar, `joined_at` / `left_at`, why it ended |
+| `presence_events` | Connect and disconnect blips inside a seat's life |
+| `rounds` | One row per game played: `started_at`, `ended_at`, `duration_ms`, `result`, player count, settings and details as JSON |
+| `round_scores` | One row per seat per finished round, scored in that game's own units inside `score_json` |
+
+All timestamps are epoch milliseconds (UTC). Room codes are reused, so rows key
+on an internal room uuid rather than the four letters: `rounds.room_id = rooms.id`.
+
+A seat outlives a short drop (90 s in the lobby, 5 min mid-round), so
+`joined_at → left_at` is how long the seat lasted and `presence_events` is when
+the person was actually connected.
+
+`result` is `won`, `lost`, or `abandoned`. A round still in progress when the
+room emptied or closed is recorded as abandoned at that moment. One left behind
+by a crashed process is patched to abandoned at the next boot, along with its
+room and seats (reason `crash`); it keeps `ended_at` NULL, because nobody saw it
+end, so it counts in a round total but stays out of duration averages.
+
+```sql
+-- Seats taken per day (players and watchers alike)
+SELECT date(joined_at / 1000, 'unixepoch') AS day, count(*) AS seats
+  FROM players GROUP BY day ORDER BY day DESC;
+
+-- What gets played, and how it ends
+SELECT game,
+       count(*) AS rounds,
+       round(avg(duration_ms) / 1000) AS avg_seconds,
+       sum(result = 'won') AS won,
+       sum(result = 'lost') AS lost,
+       sum(result = 'abandoned') AS abandoned
+  FROM rounds WHERE ended_at IS NOT NULL GROUP BY game ORDER BY rounds DESC;
+
+-- The busiest rooms: how long they stayed open and how many seats they held
+SELECT code,
+       datetime(created_at / 1000, 'unixepoch') AS opened,
+       round((closed_at - created_at) / 1000.0 / 60, 1) AS open_minutes,
+       close_reason,
+       (SELECT count(*) FROM players WHERE room_id = rooms.id) AS seats
+  FROM rooms WHERE closed_at IS NOT NULL ORDER BY created_at DESC LIMIT 20;
+
+-- Leaderboard across every room: cells revealed per Minesweeper player
+SELECT json_extract(score_json, '$.cells') AS cells,
+       name,
+       datetime(started_at / 1000, 'unixepoch') AS played_at
+  FROM rounds r JOIN round_scores s ON s.room_id = r.room_id AND s.round_id = r.id
+ WHERE r.game = 'minesweeper' ORDER BY cells DESC LIMIT 20;
+```
+
+Solo rooms never touch the server, so they are not in here. Set `TELEMETRY_DB=off`
+to stop writing the file entirely.
+
 ## Deploying
 
 A small Dockerfile is included:
 
 ```bash
 docker build -t minesweeper-together .
-docker run -p 3000:3000 -e PUBLIC_ORIGIN=https://play.example minesweeper-together
+docker run -p 3000:3000 -e PUBLIC_ORIGIN=https://play.example -v telemetry:/data minesweeper-together
 ```
+
+`/data` is where the room history file lives (see [Telemetry](#telemetry)). The
+named volume keeps it across container rebuilds; without one, history lasts only
+as long as the container does.
 
 Use one instance. Rooms are in memory and WebSocket connections must reach the same process. If you need multiple instances or restart survival, move room state to Redis and add sticky room routing.
 
 ## Limits and deliberate cuts
 
 - **No accounts, friends list, public matchmaking, or chat.** The link and the table are the social layer.
-- **No database.** A process restart ends live rooms.
+- **No database for game state.** A process restart ends live rooms. The only thing written to disk is the room history in [Telemetry](#telemetry).
 - **Four-character codes are casual, not secret.** Join attempts are rate-limited. For a public stream, do not show the code on screen.
 - **No kick UI.** The host can close the room; a leaked link is handled by closing it.
 - **No sound.** Multiple devices in one room would turn it into a casino. There are haptics on flagging and a visual celebration on a win.
