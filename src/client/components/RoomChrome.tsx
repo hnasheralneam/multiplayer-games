@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { PublicPlayer, RoomStatus } from '../../shared/types';
 import { Avatar, Logo, ThemeToggle } from './ui';
 import { IconCopy, IconGear, IconUsers, IconX } from './icons';
@@ -39,6 +40,23 @@ export function RoomChrome({
   centerSlotRef?: (el: HTMLDivElement | null) => void;
   sideSlotRef?: (el: HTMLDivElement | null) => void;
 }) {
+  // The menu is a dropdown, not a modal: Escape closes it. The handler lives
+  // in a ref because callers pass inline arrows and the parent re-renders on
+  // every room message.
+  const onCloseMenuRef = useRef(onCloseMenu);
+  onCloseMenuRef.current = onCloseMenu;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseMenuRef.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
   return (
     <header className="room-bar">
       <Logo small />

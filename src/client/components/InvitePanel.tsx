@@ -54,16 +54,45 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
     };
   }, [localHost]);
 
+  const joinScreenRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!showJoinScreen) return;
+    // Mirror Modal: initial focus, a Tab trap, and focus restore on close —
+    // the portal is a dialog, but without these keyboard users were stuck.
+    const previous = document.activeElement as HTMLElement | null;
+    const focusables = () =>
+      Array.from(
+        joinScreenRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) ?? []
+      );
+    const timer = window.setTimeout(() => focusables()[0]?.focus(), 40);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowJoinScreen(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowJoinScreen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     document.body.classList.add('modal-open');
     return () => {
+      window.clearTimeout(timer);
       document.removeEventListener('keydown', onKey);
       document.body.classList.remove('modal-open');
+      previous?.focus?.();
     };
   }, [showJoinScreen]);
 
@@ -112,7 +141,13 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
 
   const joinScreen = showJoinScreen
     ? createPortal(
-        <div className="join-screen" role="dialog" aria-modal="true" aria-label="Join screen">
+        <div
+          ref={joinScreenRef}
+          className="join-screen"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Join screen"
+        >
           <button
             className="join-screen-close icon-button"
             onClick={() => setShowJoinScreen(false)}

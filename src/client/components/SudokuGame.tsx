@@ -139,7 +139,10 @@ export function SudokuGame({
   }
 
   const choose = (i: number) => {
-    if (!resuming) setSelected(i);
+    // Spectators and the resuming window must not select cells the pad
+    // cannot act on.
+    if (!canPlay) return;
+    setSelected(i);
   };
 
   const toggleNote = (digit: number) => {
@@ -198,7 +201,7 @@ export function SudokuGame({
     ) return;
     const dir = navDir(event);
     if (dir) {
-      if (selected === null) return;
+      if (selected === null || !canPlay) return;
       event.preventDefault();
       setSelected(moveCell(selected, dir));
       return;
@@ -258,7 +261,7 @@ export function SudokuGame({
             notes={notes}
             players={players}
             selected={selected}
-            onSelect={choose}
+            onSelect={canPlay ? choose : undefined}
             recent={sudokuRecent?.i ?? null}
           />
           {resuming && (
