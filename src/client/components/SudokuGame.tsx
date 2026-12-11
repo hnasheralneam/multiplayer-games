@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SUDOKU_DIFFICULTIES,
   type PublicRoom,
@@ -68,7 +68,9 @@ export function SudokuGame({
   onEndGame
 }: SudokuGameProps) {
   const sudoku = room.sudoku;
-  const now = useNow(200);
+  // The HUD clock only displays whole seconds; 1 Hz keeps the memoized board
+  // from re-rendering five times a second while idle.
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [selected, setSelected] = useState<number | null>(null);
   const [notes, setNotes] = useState<Map<number, Set<number>>>(new Map());
@@ -108,9 +110,17 @@ export function SudokuGame({
     [room.players]
   );
 
+  const resuming = Boolean(room.resumeAt && serverNow < room.resumeAt);
+  // The board is memoized, so `choose` must keep one identity; the resuming
+  // flag lives in a ref instead of a dependency.
+  const resumingRef = useRef(resuming);
+  resumingRef.current = resuming;
+  const choose = useCallback((i: number) => {
+    if (!resumingRef.current) setSelected(i);
+  }, []);
+
   if (!sudoku) return null;
 
-  const resuming = Boolean(room.resumeAt && serverNow < room.resumeAt);
   const canPlay =
     connected && room.status === 'playing' && you.role === 'player' && !resuming;
   const endedAt = sudoku.endedAt ?? serverNow;
@@ -137,10 +147,6 @@ export function SudokuGame({
   for (const entry of entries.values()) {
     if (!entry.wrong) digitCounts.set(entry.digit, (digitCounts.get(entry.digit) ?? 0) + 1);
   }
-
-  const choose = (i: number) => {
-    if (!resuming) setSelected(i);
-  };
 
   const toggleNote = (digit: number) => {
     if (!canPlay || selected === null || selectedGiven || entries.has(selected)) return;

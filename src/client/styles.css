@@ -2708,10 +2708,16 @@ body.modal-open {
 }
 
 .remote-cursor {
+  /* Full-layer overlay: the cursor point sits at the overlay's top-left
+     corner, and translate3d percentages resolve against the element's own
+     box — which equals the presence layer's box — so the positioning stays
+     percentage-based while the move runs on the compositor (no layout). */
   position: absolute;
+  inset: 0;
   color: var(--c, var(--accent));
-  transition: left 0.12s linear, top 0.12s linear;
-  will-change: left, top;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.12s linear;
+  will-change: transform;
 }
 
 .remote-cursor-arrow {

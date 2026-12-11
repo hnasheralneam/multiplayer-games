@@ -62,6 +62,12 @@ export function createMessageHandler(ctx: MessageContext): (message: ServerMessa
       case 'flag':
         ctx.dispatch({ type: 'flag', i: message.i, on: message.on, by: message.by });
         break;
+      case 'flags':
+        ctx.dispatch({
+          type: 'flags',
+          flags: message.flags.map((flag) => ({ i: flag.i, on: flag.on, by: flag.by }))
+        });
+        break;
       case 'life':
         ctx.dispatch({ type: 'life', lives: message.lives });
         break;

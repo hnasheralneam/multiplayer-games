@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GAME_META,
   type PublicRoom,
@@ -191,11 +191,68 @@ export function RoomPage({ code }: { code: string }) {
   const you = state.you;
   const isHost = Boolean(room && you && room.hostId === you.id);
 
-  const notify = (message: string) => {
+  const notify = useCallback((message: string) => {
     setLocalToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setLocalToast(null), 3200);
-  };
+  }, []);
+
+  // The game boards are memoized down to individual cells, so every handler
+  // they receive must keep one identity across renders. These only close over
+  // `send`, which both transport hooks keep stable.
+  const sendReveal = useCallback((i: number) => send({ t: 'reveal', i }), [send]);
+  const sendFlag = useCallback((i: number) => send({ t: 'flag', i }), [send]);
+  const sendChord = useCallback((i: number) => send({ t: 'chord', i }), [send]);
+  const sendFlagChord = useCallback((i: number) => send({ t: 'flagChord', i }), [send]);
+  const sendCursor = useCallback((x: number, y: number) => send({ t: 'cursor', x, y }), [send]);
+  const sendDraw = useCallback(() => send({ t: 'solitaire', action: 'draw' }), [send]);
+  const sendRecycle = useCallback(() => send({ t: 'solitaire', action: 'recycle' }), [send]);
+  const sendSolitaireMove = useCallback(
+    (card: number, to: SolitaireSlot) => send({ t: 'solitaire', action: 'move', card, to }),
+    [send]
+  );
+  const sendAuto = useCallback((card: number) => send({ t: 'solitaire', action: 'auto', card }), [send]);
+  const sendUndo = useCallback(() => send({ t: 'solitaire', action: 'undo' }), [send]);
+  const sendSudokuEntry = useCallback((i: number, digit: number) => send({ t: 'sudoku', i, digit }), [send]);
+  const sendMahjongMatch = useCallback(
+    (a: number, b: number) => send({ t: 'mahjong', action: 'match', a, b }),
+    [send]
+  );
+  const sendMahjongShuffle = useCallback(() => send({ t: 'mahjong', action: 'shuffle' }), [send]);
+  const sendMahjongSelect = useCallback(
+    (i: number | null) => send({ t: 'mahjong', action: 'select', i }),
+    [send]
+  );
+  const sendStart = useCallback(() => send({ t: 'start' }), [send]);
+  const sendLobby = useCallback(() => send({ t: 'lobby' }), [send]);
+  const returnToLobby = useCallback(() => {
+    setMenuOpen(false);
+    send({ t: 'lobby' });
+  }, [send]);
+
+  const openSettingsSheet = useCallback(() => setSettingsOpen(true), []);
+  const openProfileModal = useCallback(() => setProfileOpen(true), []);
+  const openInvitePanel = useCallback(() => {
+    setMenuOpen(false);
+    setInviteOpen(true);
+  }, []);
+  const openCloseDialog = useCallback(() => {
+    setMenuOpen(false);
+    setCloseOpen(true);
+  }, []);
+  const toggleMenu = useCallback(() => setMenuOpen((value) => !value), []);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closeInvitePanel = useCallback(() => setInviteOpen(false), []);
+  const closeSettingsSheet = useCallback(() => setSettingsOpen(false), []);
+  const closeProfileModal = useCallback(() => setProfileOpen(false), []);
+  const closeCloseDialog = useCallback(() => setCloseOpen(false), []);
+  const closeEndDialog = useCallback(() => setEndOpen(false), []);
+  const askEndGame = useCallback(() => setEndOpen(true), []);
+
+  const hudSlotValue = useMemo(
+    () => ({ center: hudCenterSlot, side: hudSideSlot }),
+    [hudCenterSlot, hudSideSlot]
+  );
 
   useEffect(() => {
     return () => {
@@ -336,54 +393,58 @@ export function RoomPage({ code }: { code: string }) {
     connect({ name: nextProfile.name, avatar: nextProfile.avatar });
   };
 
-  const leave = () => {
+  const leave = useCallback(() => {
     send({ t: 'leave' });
     window.setTimeout(() => {
       disconnect();
       navigate('/');
     }, 90);
-  };
+  }, [send, disconnect]);
 
-  const saveProfileAndSend = (next: Profile) => {
-    setProfile(next);
-    saveProfile(next);
-    send({ t: 'profile', name: next.name, avatar: next.avatar });
-  };
+  const saveProfileAndSend = useCallback(
+    (next: Profile) => {
+      setProfile(next);
+      saveProfile(next);
+      send({ t: 'profile', name: next.name, avatar: next.avatar });
+    },
+    [send]
+  );
 
-  const applySettings = (next: RoomSettings) => {
-    send({
-      t: 'settings',
-      game: next.game,
-      preset: next.preset,
-      lives: next.lives,
-      maxPlayers: next.maxPlayers,
-      lateJoin: next.lateJoin,
-      sudokuDifficulty: next.sudokuDifficulty,
-      klondikeDraw: next.klondikeDraw,
-      mahjongLayout: next.mahjongLayout
-    });
-  };
+  const applySettings = useCallback(
+    (next: RoomSettings) => {
+      send({
+        t: 'settings',
+        game: next.game,
+        preset: next.preset,
+        lives: next.lives,
+        maxPlayers: next.maxPlayers,
+        lateJoin: next.lateJoin,
+        sudokuDifficulty: next.sudokuDifficulty,
+        klondikeDraw: next.klondikeDraw,
+        mahjongLayout: next.mahjongLayout
+      });
+    },
+    [send]
+  );
 
-  const copyCode = async () => {
+  const copyCode = useCallback(async () => {
     const ok = await copyText(code);
     notify(ok ? `Code ${code} copied.` : `Copy failed — the code is ${code}.`);
-  };
+  }, [code, notify]);
 
-  const closeRoom = () => {
+  const closeRoom = useCallback(() => {
     send({ t: 'close' });
     setCloseOpen(false);
     window.setTimeout(() => {
       disconnect();
       navigate('/');
     }, 260);
-  };
+  }, [send, disconnect]);
 
-  const askEndGame = () => setEndOpen(true);
-
-  const endGame = () => {
+  const endGame = useCallback(() => {
     setEndOpen(false);
     send({ t: 'lobby' });
-  };
+  }, [send]);
 
   if (state.fatal) {
     return (
@@ -416,9 +477,9 @@ export function RoomPage({ code }: { code: string }) {
           room={room}
           you={you}
           connected={state.connection === 'open'}
-          onStart={() => send({ t: 'start' })}
-          onSettings={() => setSettingsOpen(true)}
-          onProfile={() => setProfileOpen(true)}
+          onStart={sendStart}
+          onSettings={openSettingsSheet}
+          onProfile={openProfileModal}
           onSettingsChange={applySettings}
           solo={Boolean(solo)}
         />
@@ -427,7 +488,7 @@ export function RoomPage({ code }: { code: string }) {
           room={room}
           you={you}
           serverOffset={state.serverOffset}
-          onCancel={() => send({ t: 'lobby' })}
+          onCancel={sendLobby}
         />
       ) : room.status === 'results' && showResults ? (
         <Results
@@ -435,8 +496,8 @@ export function RoomPage({ code }: { code: string }) {
           you={you}
           connected={state.connection === 'open'}
           serverOffset={state.serverOffset}
-          onLobby={() => send({ t: 'lobby' })}
-          onInvite={() => setInviteOpen(true)}
+          onLobby={sendLobby}
+          onInvite={openInvitePanel}
           onLeave={leave}
           solo={Boolean(solo)}
         />
@@ -447,7 +508,7 @@ export function RoomPage({ code }: { code: string }) {
           connected={state.connection === 'open'}
           serverOffset={state.serverOffset}
           sudokuRecent={state.sudokuRecent}
-          onEntry={(i, digit) => send({ t: 'sudoku', i, digit })}
+          onEntry={sendSudokuEntry}
           onEndGame={askEndGame}
         />
       ) : room.solitaire ? (
@@ -456,14 +517,12 @@ export function RoomPage({ code }: { code: string }) {
           you={you}
           connected={state.connection === 'open'}
           serverOffset={state.serverOffset}
-          onDraw={() => send({ t: 'solitaire', action: 'draw' })}
-          onRecycle={() => send({ t: 'solitaire', action: 'recycle' })}
-          onMove={(card: number, to: SolitaireSlot) =>
-            send({ t: 'solitaire', action: 'move', card, to })
-          }
-          onAuto={(card: number) => send({ t: 'solitaire', action: 'auto', card })}
-          onUndo={() => send({ t: 'solitaire', action: 'undo' })}
-          onCursor={(x, y) => send({ t: 'cursor', x, y })}
+          onDraw={sendDraw}
+          onRecycle={sendRecycle}
+          onMove={sendSolitaireMove}
+          onAuto={sendAuto}
+          onUndo={sendUndo}
+          onCursor={sendCursor}
           onEndGame={askEndGame}
         />
       ) : room.mahjong ? (
@@ -472,10 +531,10 @@ export function RoomPage({ code }: { code: string }) {
           you={you}
           connected={state.connection === 'open'}
           serverOffset={state.serverOffset}
-          onMatch={(a, b) => send({ t: 'mahjong', action: 'match', a, b })}
-          onShuffle={() => send({ t: 'mahjong', action: 'shuffle' })}
-          onSelect={(i) => send({ t: 'mahjong', action: 'select', i })}
-          onCursor={(x, y) => send({ t: 'cursor', x, y })}
+          onMatch={sendMahjongMatch}
+          onShuffle={sendMahjongShuffle}
+          onSelect={sendMahjongSelect}
+          onCursor={sendCursor}
           onEndGame={askEndGame}
         />
       ) : (
@@ -486,11 +545,11 @@ export function RoomPage({ code }: { code: string }) {
           serverOffset={state.serverOffset}
           recent={state.recent}
           stale={state.stale}
-          onReveal={(i) => send({ t: 'reveal', i })}
-          onFlag={(i) => send({ t: 'flag', i })}
-          onChord={(i) => send({ t: 'chord', i })}
-          onFlagChord={(i) => send({ t: 'flagChord', i })}
-          onCursor={(x, y) => send({ t: 'cursor', x, y })}
+          onReveal={sendReveal}
+          onFlag={sendFlag}
+          onChord={sendChord}
+          onFlagChord={sendFlagChord}
+          onCursor={sendCursor}
           onEndGame={askEndGame}
         />
       );
@@ -504,22 +563,13 @@ export function RoomPage({ code }: { code: string }) {
           max={room.settings.maxPlayers}
           isHost={isHost}
           menuOpen={menuOpen}
-          onToggleMenu={() => setMenuOpen((value) => !value)}
-          onCloseMenu={() => setMenuOpen(false)}
-          onInvite={() => {
-            setMenuOpen(false);
-            setInviteOpen(true);
-          }}
+          onToggleMenu={toggleMenu}
+          onCloseMenu={closeMenu}
+          onInvite={openInvitePanel}
           onCopyCode={() => void copyCode()}
           onLeave={leave}
-          onCloseRoom={() => {
-            setMenuOpen(false);
-            setCloseOpen(true);
-          }}
-          onReturnLobby={() => {
-            setMenuOpen(false);
-            send({ t: 'lobby' });
-          }}
+          onCloseRoom={openCloseDialog}
+          onReturnLobby={returnToLobby}
           solo={Boolean(solo)}
           players={room.players}
           centerSlotRef={setHudCenterSlot}
@@ -562,20 +612,18 @@ export function RoomPage({ code }: { code: string }) {
               : ''
           }`}
         >
-          <HudSlotContext.Provider
-            value={{ center: hudCenterSlot, side: hudSideSlot }}
-          >
+          <HudSlotContext.Provider value={hudSlotValue}>
             {content}
           </HudSlotContext.Provider>
         </main>
 
-        <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite players" wide>
+        <Modal open={inviteOpen} onClose={closeInvitePanel} title="Invite players" wide>
           <InvitePanel room={room} />
         </Modal>
 
         <SettingsSheet
           open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
+          onClose={closeSettingsSheet}
           settings={room.settings}
           playerCount={room.players.length}
           onApply={applySettings}
@@ -584,19 +632,19 @@ export function RoomPage({ code }: { code: string }) {
 
         <ProfileModal
           open={profileOpen}
-          onClose={() => setProfileOpen(false)}
+          onClose={closeProfileModal}
           profile={profile}
           onSave={saveProfileAndSend}
         />
 
-        <Modal open={closeOpen} onClose={() => setCloseOpen(false)} title="Close this room?">
+        <Modal open={closeOpen} onClose={closeCloseDialog} title="Close this room?">
           <div className="confirm-body">
             <p>
               This ends the room for everyone. There is no score to save, but the code stops
               working immediately.
             </p>
             <div className="settings-actions">
-              <button className="button button-ghost" onClick={() => setCloseOpen(false)}>
+              <button className="button button-ghost" onClick={closeCloseDialog}>
                 Keep playing
               </button>
               <button className="button button-danger" onClick={closeRoom}>
@@ -606,14 +654,14 @@ export function RoomPage({ code }: { code: string }) {
           </div>
         </Modal>
 
-        <Modal open={endOpen} onClose={() => setEndOpen(false)} title="End this game?">
+        <Modal open={endOpen} onClose={closeEndDialog} title="End this game?">
           <div className="confirm-body">
             <p>
               Everyone goes back to the lobby and this board is discarded — the round doesn't
               count for anything.
             </p>
             <div className="settings-actions">
-              <button className="button button-ghost" onClick={() => setEndOpen(false)}>
+              <button className="button button-ghost" onClick={closeEndDialog}>
                 Keep playing
               </button>
               <button className="button button-danger" onClick={endGame}>

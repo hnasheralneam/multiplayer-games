@@ -7,7 +7,6 @@ import {
   type ReactNode
 } from 'react';
 import { createPortal } from 'react-dom';
-import QRCode from 'qrcode';
 import type { Avatar as AvatarType } from '../../shared/types';
 import { IconMine, IconMoon, IconSun } from './icons';
 import { Link } from '../lib/router';
@@ -187,18 +186,26 @@ export function QRCodeImage({
     let cancelled = false;
     setSrc(null);
     setFailed(false);
-    QRCode.toDataURL(text, {
-      width: size * 2,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#0b0e13ff', light: '#ffffffff' }
-    })
-      .then((data) => {
+    // `qrcode` is only needed by the invite flows, so it is imported on
+    // demand: the module lands in its own chunk instead of the main bundle.
+    void (async () => {
+      try {
+        const mod = await import('qrcode');
+        // CJS interop: the package assigns one object to module.exports;
+        // bundlers expose it as `default`, while named-export detection (when
+        // it succeeds) puts `toDataURL` directly on the namespace.
+        const qrcode = (mod as unknown as { default?: typeof mod }).default ?? mod;
+        const data = await qrcode.toDataURL(text, {
+          width: size * 2,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#0b0e13ff', light: '#ffffffff' }
+        });
         if (!cancelled) setSrc(data);
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setFailed(true);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };

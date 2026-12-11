@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GAME_META, type PublicRoom, type You } from '../../shared/types';
 import { MAHJONG_LAYOUTS, hasFreeMatch, mahjongTilesLeft } from '../../shared/mahjong';
 import { GameHud, HudEndGame, HudMode, HudTimer } from './GameHud';
@@ -30,7 +30,9 @@ export function MahjongGame({
   onEndGame
 }: MahjongGameProps) {
   const mahjong = room.mahjong;
-  const now = useNow(200);
+  // The HUD clock only displays whole seconds; 1 Hz keeps the memoized board
+  // from re-rendering five times a second while idle.
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -42,6 +44,53 @@ export function MahjongGame({
     if (!mahjong || selected === null) return;
     if (mahjong.tiles[selected] < 0) setSelected(null);
   }, [mahjong, selected]);
+
+  // O(free²) scan — only worth running when the tiles themselves change.
+  const freeMatchAvailable = useMemo(
+    () => (mahjong ? hasFreeMatch(mahjong.layout, mahjong.tiles) : false),
+    [mahjong?.layout, mahjong?.tiles]
+  );
+
+  const playersById = useMemo(
+    () => new Map(room.players.map((player) => [player.id, player])),
+    [room.players]
+  );
+
+  // Keep the local pick snappy but record it on the shared table so everyone
+  // sees which tile each player is considering. Rebuilt only when a selection
+  // or the tiles change, not on every clock tick.
+  const selectionsByTile = useMemo(() => {
+    const map = new Map<
+      number,
+      Array<{ id: string; color: string; name: string; self?: boolean }>
+    >();
+    if (!mahjong) return map;
+    for (const selection of mahjong.selections) {
+      if (selection.by === you.id) continue;
+      if (mahjong.tiles[selection.i] < 0) continue;
+      const player = playersById.get(selection.by);
+      if (!player) continue;
+      const list = map.get(selection.i) ?? [];
+      list.push({ id: player.id, color: player.color, name: player.name });
+      map.set(selection.i, list);
+    }
+    // Own pick, rendered immediately from local state so it never waits on the
+    // server echo; everyone else sees it through the synced selections above.
+    if (selected !== null && selected < mahjong.tiles.length && mahjong.tiles[selected] >= 0) {
+      const list = map.get(selected) ?? [];
+      list.push({ id: you.id, color: you.color, name: you.name, self: true });
+      map.set(selected, list);
+    }
+    return map;
+  }, [mahjong, you.id, you.color, you.name, selected, playersById]);
+
+  const choose = useCallback(
+    (index: number | null) => {
+      setSelected(index);
+      onSelect(index);
+    },
+    [onSelect]
+  );
 
   if (!mahjong) return null;
   const meta = GAME_META[room.settings.game];
@@ -56,36 +105,7 @@ export function MahjongGame({
   const endedAt = mahjong.endedAt ?? serverNow;
   const elapsed = Math.max(0, endedAt - mahjong.startedAt);
   const final = room.status === 'results' && room.lastResult?.game === 'mahjong';
-  const stuck = !final && left > 0 && !hasFreeMatch(mahjong.layout, mahjong.tiles);
-
-  // Keep the local pick snappy but record it on the shared table so everyone
-  // sees which tile each player is considering.
-  const choose = (index: number | null) => {
-    setSelected(index);
-    onSelect(index);
-  };
-
-  const playersById = new Map(room.players.map((player) => [player.id, player]));
-  const selectionsByTile = new Map<
-    number,
-    Array<{ id: string; color: string; name: string; self?: boolean }>
-  >();
-  for (const selection of mahjong.selections) {
-    if (selection.by === you.id) continue;
-    if (mahjong.tiles[selection.i] < 0) continue;
-    const player = playersById.get(selection.by);
-    if (!player) continue;
-    const list = selectionsByTile.get(selection.i) ?? [];
-    list.push({ id: player.id, color: player.color, name: player.name });
-    selectionsByTile.set(selection.i, list);
-  }
-  // Own pick, rendered immediately from local state so it never waits on the
-  // server echo; everyone else sees it through the synced selections above.
-  if (selected !== null && selected < mahjong.tiles.length && mahjong.tiles[selected] >= 0) {
-    const list = selectionsByTile.get(selected) ?? [];
-    list.push({ id: you.id, color: you.color, name: you.name, self: true });
-    selectionsByTile.set(selected, list);
-  }
+  const stuck = !final && left > 0 && !freeMatchAvailable;
 
   return (
     <section className={`mahjong-game ${final ? 'mahjong-game-final' : ''}`} aria-label={meta.label}>

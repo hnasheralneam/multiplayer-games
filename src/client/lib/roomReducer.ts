@@ -43,6 +43,7 @@ export type RoomAction =
   | { type: 'room'; room: PublicRoom; offset: number }
   | { type: 'cells'; cells: Array<{ i: number; n: number }>; by: string; seq: number }
   | { type: 'flag'; i: number; on: boolean; by: string }
+  | { type: 'flags'; flags: Array<{ i: number; on: boolean; by: string }> }
   | { type: 'life'; lives: number }
   | { type: 'recentClear'; seq: number }
   | { type: 'stale'; i: number; seq: number }
@@ -114,7 +115,15 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       let you = currentYou;
       if (currentYou?.role === 'player') {
         const me = action.room.players.find((player) => player.id === currentYou.id);
-        if (me) {
+        // Only replace `you` when something actually changed: room messages
+        // arrive with every broadcast, and a fresh object each time would
+        // defeat memoized descendants (the results view, game boards).
+        if (
+          me &&
+          (me.name !== currentYou.name ||
+            me.avatar !== currentYou.avatar ||
+            me.color !== currentYou.color)
+        ) {
           you = { ...currentYou, name: me.name, avatar: me.avatar, color: me.color };
         }
       }
@@ -152,6 +161,20 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       if (!state.room?.round) return state;
       const flags = state.room.round.flags.filter((flag) => flag.i !== action.i);
       if (action.on) flags.push({ i: action.i, by: action.by });
+      flags.sort((a, b) => a.i - b.i);
+      return {
+        ...state,
+        room: { ...state.room, round: { ...state.room.round, flags } }
+      };
+    }
+    case 'flags': {
+      if (!state.room?.round || action.flags.length === 0) return state;
+      // One array rebuild for the whole chord instead of one per cell.
+      const changed = new Set(action.flags.map((flag) => flag.i));
+      const flags = state.room.round.flags.filter((flag) => !changed.has(flag.i));
+      for (const flag of action.flags) {
+        if (flag.on) flags.push({ i: flag.i, by: flag.by });
+      }
       flags.sort((a, b) => a.i - b.i);
       return {
         ...state,

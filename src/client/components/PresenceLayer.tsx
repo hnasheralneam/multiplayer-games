@@ -11,8 +11,8 @@ export function PresenceLayer() {
           key={cursor.id}
           style={
             {
-              left: `${cursor.x * 100}%`,
-              top: `${cursor.y * 100}%`,
+              // Percentages of the (layer-sized) overlay box — see .remote-cursor.
+              transform: `translate3d(${cursor.x * 100}%, ${cursor.y * 100}%, 0)`,
               '--c': cursor.color
             } as CSSProperties
           }

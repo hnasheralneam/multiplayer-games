@@ -42,6 +42,9 @@ interface ResultsProps {
   solo?: boolean;
 }
 
+/** Shared no-op handler: keeps the final-board memo from being defeated by a fresh arrow per render. */
+const noop = (): undefined => undefined;
+
 interface StatRowView {
   key: string;
   avatar: AvatarType;
@@ -187,10 +190,10 @@ function minesweeperView(
           meId={you.id}
           mode="reveal"
           disabled
-          onReveal={() => undefined}
-          onFlag={() => undefined}
-          onChord={() => undefined}
-          onFlagChord={() => undefined}
+          onReveal={noop}
+          onFlag={noop}
+          onChord={noop}
+          onFlagChord={noop}
           recent={new Map()}
           stale={null}
           mines={new Set(result.mines ?? [])}
@@ -300,11 +303,11 @@ function solitaireView(result: SolitaireResult, room: PublicRoom, you: You): Res
           solitaire={room.solitaire}
           selected={null}
           disabled
-          onSelect={() => undefined}
-          onMove={() => undefined}
-          onDraw={() => undefined}
-          onRecycle={() => undefined}
-          onAuto={() => undefined}
+          onSelect={noop}
+          onMove={noop}
+          onDraw={noop}
+          onRecycle={noop}
+          onAuto={noop}
         />
       </div>
     ) : null
@@ -484,7 +487,19 @@ export function Results({ room, you, connected, serverOffset, onLobby, onInvite,
     if (result.game === 'mahjong') return mahjongView(result, room, you);
     if (result.game === 'minesweeper') return minesweeperView(result, room, you);
     return null;
-  }, [result, room, you]);
+    // Depend on the fields the views actually read, not on `room`/`you`
+    // identity: room messages arrive during the results screen too, and the
+    // whole view should only rebuild when something visible changed.
+  }, [
+    result,
+    you.id,
+    room.players,
+    room.round?.width,
+    room.round?.height,
+    room.settings.width,
+    room.settings.height,
+    room.solitaire
+  ]);
 
   if (!result || !view) {
     return (

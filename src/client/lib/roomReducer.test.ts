@@ -101,3 +101,86 @@ describe('roomReducer mahjong deltas', () => {
     expect(state.room?.mahjong?.shuffles).toBe(1);
   });
 });
+
+describe('roomReducer flag chord batch', () => {
+  function playingRound() {
+    return welcome(
+      initialRoomState,
+      room({
+        round: {
+          id: 'r1',
+          startedAt: 0,
+          width: 9,
+          height: 9,
+          mines: 10,
+          lives: 2,
+          revealed: [{ i: 0, n: 1 }],
+          flags: [{ i: 3, by: 'p2' }],
+          firstClickDone: true
+        }
+      })
+    );
+  }
+
+  it('applies a batched chord in one pass, matching sequential flag actions', () => {
+    const batch = [
+      { i: 3, on: false, by: 'p2' }, // unflag an existing flag
+      { i: 10, on: true, by: 'p1' },
+      { i: 5, on: true, by: 'p1' }
+    ];
+    const batched = roomReducer(playingRound(), { type: 'flags', flags: batch });
+    let sequential = playingRound();
+    for (const flag of batch) {
+      sequential = roomReducer(sequential, { type: 'flag', ...flag });
+    }
+    expect(batched.room?.round?.flags).toEqual([
+      { i: 5, by: 'p1' },
+      { i: 10, by: 'p1' }
+    ]);
+    expect(batched.room?.round?.flags).toEqual(sequential.room?.round?.flags);
+  });
+
+  it('is a no-op for an empty batch or a missing round', () => {
+    const state = playingRound();
+    expect(roomReducer(state, { type: 'flags', flags: [] })).toBe(state);
+    const lobby = welcome(initialRoomState, room());
+    expect(roomReducer(lobby, { type: 'flags', flags: [{ i: 1, on: true, by: 'p1' }] })).toBe(
+      lobby
+    );
+  });
+});
+
+describe('roomReducer you stability', () => {
+  const player = {
+    id: 'p1',
+    name: 'Maya',
+    avatar: '🦊' as const,
+    color: '#ff7a59',
+    isHost: true,
+    connected: true,
+    joinedAt: 0
+  };
+
+  it('keeps you identity stable across unchanged room messages', () => {
+    let state = welcome(initialRoomState, room({ players: [player] }));
+    const youBefore = state.you;
+    expect(youBefore).toBeTruthy();
+
+    // Same player data in a fresh room object: identity must not change.
+    state = roomReducer(state, {
+      type: 'room',
+      room: room({ players: [{ ...player }], status: 'playing' }),
+      offset: 0
+    });
+    expect(state.you).toBe(youBefore);
+
+    // A real change produces a new identity with the new values.
+    state = roomReducer(state, {
+      type: 'room',
+      room: room({ players: [{ ...player, name: 'Maya 2' }] }),
+      offset: 0
+    });
+    expect(state.you).not.toBe(youBefore);
+    expect(state.you?.name).toBe('Maya 2');
+  });
+});

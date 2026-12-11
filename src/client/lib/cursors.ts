@@ -35,6 +35,14 @@ let snapshot: RemoteCursor[] = [];
 const listeners = new Set<() => void>();
 let pruneTimer: ReturnType<typeof setInterval> | null = null;
 
+// Cursor messages arrive at up to ~10 Hz per player; emitting synchronously
+// per message re-renders the presence layer N×10×/s. Instead, mutations mark
+// the snapshot dirty and one emit is scheduled per animation frame. The
+// scheduled callback always reads the latest state, so a trailing update can
+// never be lost — it just rides the next frame.
+let emitFrame: number | null = null;
+let emitTimeout: ReturnType<typeof setTimeout> | null = null;
+
 function emit(): void {
   snapshot = [...tracked.values()]
     .map(({ seen: _seen, ...cursor }) => {
@@ -44,6 +52,22 @@ function emit(): void {
     })
     .filter((cursor): cursor is RemoteCursor => cursor !== null);
   for (const listener of listeners) listener();
+}
+
+function scheduleEmit(): void {
+  if (emitFrame !== null || emitTimeout !== null) return;
+  if (typeof requestAnimationFrame === 'function') {
+    emitFrame = requestAnimationFrame(() => {
+      emitFrame = null;
+      emit();
+    });
+  } else {
+    // Non-browser environment (tests): coalesce to the next tick instead.
+    emitTimeout = setTimeout(() => {
+      emitTimeout = null;
+      emit();
+    }, 0);
+  }
 }
 
 /** Feed the latest player list so cursors can be labelled without the wire carrying names. */
@@ -56,7 +80,7 @@ export function syncCursorPlayers(
       { name: player.name, color: player.color, avatar: player.avatar }
     ])
   );
-  if (tracked.size > 0) emit();
+  if (tracked.size > 0) scheduleEmit();
 }
 
 function ensurePruner(): void {
@@ -70,7 +94,7 @@ function ensurePruner(): void {
         changed = true;
       }
     }
-    if (changed) emit();
+    if (changed) scheduleEmit();
     if (tracked.size === 0 && pruneTimer) {
       clearInterval(pruneTimer);
       pruneTimer = null;
@@ -87,11 +111,11 @@ export function setCursor(cursor: { id: string; x: number; y: number }): void {
   }
   tracked.set(cursor.id, { ...cursor, seen });
   ensurePruner();
-  emit();
+  scheduleEmit();
 }
 
 export function removeCursor(id: string): void {
-  if (tracked.delete(id)) emit();
+  if (tracked.delete(id)) scheduleEmit();
 }
 
 export function retainCursors(ids: Iterable<string>): void {
@@ -103,7 +127,7 @@ export function retainCursors(ids: Iterable<string>): void {
       changed = true;
     }
   }
-  if (changed) emit();
+  if (changed) scheduleEmit();
 }
 
 export function clearCursors(): void {
@@ -112,6 +136,16 @@ export function clearCursors(): void {
   if (pruneTimer) {
     clearInterval(pruneTimer);
     pruneTimer = null;
+  }
+  // Teardown emits synchronously: cancel anything still pending so no stale
+  // frame fires after the store is empty.
+  if (emitFrame !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(emitFrame);
+  }
+  emitFrame = null;
+  if (emitTimeout) {
+    clearTimeout(emitTimeout);
+    emitTimeout = null;
   }
   if (snapshot.length > 0) emit();
 }

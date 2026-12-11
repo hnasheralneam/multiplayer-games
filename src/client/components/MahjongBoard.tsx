@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   MAHJONG_LAYOUTS,
   freeTileIndices,
@@ -76,7 +76,7 @@ function TileFace({ type }: { type: number }) {
   );
 }
 
-export function MahjongBoard({
+export const MahjongBoard = memo(function MahjongBoard({
   mahjong,
   selected,
   disabled = false,
@@ -243,4 +243,4 @@ export function MahjongBoard({
       {onCursor && <PresenceLayer />}
     </div>
   );
-}
+});

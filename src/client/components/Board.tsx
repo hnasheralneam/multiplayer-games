@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -33,6 +34,13 @@ export interface BoardProps {
   final?: boolean;
   showCursors?: boolean;
 }
+
+/**
+ * Test hook: render count per cell index. Recording is cheap next to a cell
+ * render, and it lets tests prove the memo chain actually skips unchanged
+ * cells instead of re-rendering the whole board on every message.
+ */
+export const cellRenderCounts = new Map<number, number>();
 
 interface CellProps {
   i: number;
@@ -75,6 +83,7 @@ const Cell = memo(function Cell({
   onFocus,
   onReveal
 }: CellProps) {
+  cellRenderCounts.set(i, (cellRenderCounts.get(i) ?? 0) + 1);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPress = useRef(false);
 
@@ -220,19 +229,26 @@ export const Board = memo(function Board({
     cellRefs.current[clamped]?.focus();
   };
 
-  const activate = (i: number) => {
-    const value = revealed.get(i);
+  // Keep the latest board state in refs so `activate` can hold ONE identity:
+  // every Cell receives it as `onActivate`, and a fresh function per render
+  // defeats each Cell's memo, re-rendering all 480 cells on any message.
+  const latestRef = useRef({ revealed, flags, mode, onReveal, onFlag, onChord });
+  latestRef.current = { revealed, flags, mode, onReveal, onFlag, onChord };
+
+  const activate = useCallback((i: number) => {
+    const latest = latestRef.current;
+    const value = latest.revealed.get(i);
     if (value !== undefined) {
-      if (value > 0) onChord(i);
+      if (value > 0) latest.onChord(i);
       return;
     }
-    if (flags.has(i)) {
-      onFlag(i);
+    if (latest.flags.has(i)) {
+      latest.onFlag(i);
       return;
     }
-    if (mode === 'flag') onFlag(i);
-    else onReveal(i);
-  };
+    if (latest.mode === 'flag') latest.onFlag(i);
+    else latest.onReveal(i);
+  }, []);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();

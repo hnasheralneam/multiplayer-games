@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   RANK_LABELS,
@@ -263,7 +263,7 @@ function locationMap(solitaire: PublicSolitaire): Map<number, string> {
 
 const DRAG_THRESHOLD_PX = 5;
 
-export function SolitaireBoard({
+export const SolitaireBoard = memo(function SolitaireBoard({
   solitaire,
   selected,
   disabled = false,
@@ -442,7 +442,10 @@ export function SolitaireBoard({
   // Flight pass: after each commit, diff card locations against the previous
   // state and fly whatever moved (safe autoplay, double-tap, click-moves) from
   // where it used to be. Drag drops are skipped — the ghost already carried
-  // those cards to their drop point.
+  // those cards to their drop point. Measuring ~52 cards with
+  // getBoundingClientRect forces a synchronous layout, so the pass is gated on
+  // `solitaire` identity: only a real table change can move a card, and the
+  // diff below already needs the previous state to compare against.
   useLayoutEffect(() => {
     const board = boardRef.current;
     const rects = new Map<number, { el: HTMLElement; rect: DOMRect }>();
@@ -472,7 +475,7 @@ export function SolitaireBoard({
     if (prev !== solitaire) dragMoveRef.current = null;
     rectsRef.current = rects;
     prevStateRef.current = solitaire;
-  });
+  }, [solitaire]);
 
   const clickCard = (card: number, slot: DropSource) => {
     if (suppressClickRef.current) return;
@@ -816,4 +819,4 @@ export function SolitaireBoard({
         )}
     </div>
   );
-}
+});

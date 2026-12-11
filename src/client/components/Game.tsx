@@ -42,7 +42,9 @@ export function Game({
   onEndGame
 }: GameProps) {
   const round = room.round;
-  const now = useNow(200);
+  // The HUD clock only displays whole seconds; 1 Hz keeps the memoized board
+  // from re-rendering five times a second while idle.
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [mode, setMode] = useState<'reveal' | 'flag'>('reveal');
   const stageRef = useRef<HTMLDivElement>(null);

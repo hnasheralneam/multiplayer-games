@@ -39,7 +39,9 @@ export function SolitaireGame({
   onEndGame
 }: SolitaireGameProps) {
   const solitaire = room.solitaire;
-  const now = useNow(200);
+  // The HUD clock only displays whole seconds; 1 Hz keeps the memoized board
+  // from re-rendering five times a second while idle.
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [selected, setSelected] = useState<number | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
