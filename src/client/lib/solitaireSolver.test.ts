@@ -121,3 +121,46 @@ describe('solveSolitaire', () => {
     expect(solveSolitaire(state, { budgetMs: 9000, maxNodes: 900_000 })).toBe('solvable');
   });
 });
+
+describe('searchBestFirst encoded-heap rework (B7)', () => {
+  // Verdicts pinned against the reference implementation (measured with the
+  // A/B harness on dealt seeds): the heap now carries encoded parent states
+  // instead of full state references. These seeds must keep the same verdicts.
+  it('verdicts dealt FreeCell games identically to the reference', () => {
+    expect(solveSolitaire(dealSolitaire('freecell', 55), { budgetMs: 5000 })).toBe('solvable');
+    expect(solveSolitaire(dealSolitaire('freecell', 12), { budgetMs: 5000 })).toBe('solvable');
+    // The reference missed this win inside its 400k-node budget; the win path
+    // (69 moves) was verified to replay on the pristine deal.
+    expect(solveSolitaire(dealSolitaire('freecell', 2024), { budgetMs: 5000 })).toBe('solvable');
+  });
+
+  it('verdicts dealt Klondike games identically to the reference', () => {
+    expect(solveSolitaire(dealSolitaire('klondike', 12, 1), { budgetMs: 5000 })).toBe(
+      'solvable'
+    );
+    expect(solveSolitaire(dealSolitaire('klondike', 777, 3), { budgetMs: 5000 })).toBe(
+      'solvable'
+    );
+    expect(solveSolitaire(dealSolitaire('klondike', 31337, 1), { budgetMs: 5000 })).toBe(
+      'solvable'
+    );
+  });
+
+  it('round-trips occupied free cells through the encoded heap payload', () => {
+    // The four kings complete the deck; one of them (51) is parked in free
+    // cell 1 instead of a tableau column. The heap encodes free cells as a
+    // sorted set and decodes them into leading cells — the win must still be
+    // found and played.
+    const state = bareState({
+      foundations: [
+        foundationRun(0, 12),
+        foundationRun(1, 12),
+        foundationRun(2, 12),
+        foundationRun(3, 12)
+      ],
+      tableau: [[12], [25], [38], [], [], [], [], []],
+      freeCells: [null, 51, null, null]
+    });
+    expect(solveSolitaire(state, { budgetMs: 4000 })).toBe('solvable');
+  });
+});

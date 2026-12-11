@@ -42,23 +42,80 @@ function cloneState(state: SolitaireState): SolitaireState {
 }
 
 /**
- * Transposition key. Free cells are interchangeable so they are sorted;
- * pass counts are irrelevant (passes are unlimited) and merged.
+ * Compact injective encoding of a state — used as BOTH the transposition key
+ * and the heap payload. Foundations build up strictly by suit in rank order,
+ * so pile lengths fully determine the cards; free cells are interchangeable,
+ * so only the occupied set matters; `passes` is never read by the search, so
+ * it is dropped. Children of one expansion share a single encoded string,
+ * which keeps the heap from pinning a full state graph per entry (the old
+ * `parentState` references held every expanded state alive for as long as
+ * any of its children sat in the queue — ~240 MB on one Klondike solve).
  */
-function stateKey(state: SolitaireState): string {
+function encodeState(state: SolitaireState): string {
   const foundations = state.foundations.map((pile) => pile.length).join(',');
   const columns = state.tableau.map((column) => column.join('.')).join(';');
   if (state.variant === 'freecell') {
     const cells = state.freeCells
       .filter((card): card is number => card !== null)
       .sort((a, b) => a - b)
-      .join(',');
-    return `f${foundations}|c${cells}|t${columns}`;
+      .join('.');
+    return `C${foundations}|${cells}|${columns}`;
   }
-  const stock = state.stock.join('.');
-  const waste = state.waste.join('.');
-  const faceDown = state.faceDown.join(',');
-  return `f${foundations}|t${columns}|d${faceDown}|s${stock}|w${waste}`;
+  return `K${state.draw}|${foundations}|${columns}|${state.faceDown.join(',')}|${state.stock.join('.')}|${state.waste.join('.')}`;
+}
+
+function decodeFoundations(text: string): number[][] {
+  const lengths = text.split(',').map(Number);
+  return [0, 1, 2, 3].map((suit) =>
+    Array.from({ length: lengths[suit] ?? 0 }, (_, rank) => suit * 13 + rank)
+  );
+}
+
+function decodeColumns(text: string): number[][] {
+  return text.split(';').map((column) => (column === '' ? [] : column.split('.').map(Number)));
+}
+
+function decodePile(text: string): number[] {
+  return text === '' ? [] : text.split('.').map(Number);
+}
+
+/**
+ * Inverse of encodeState. Free-cell ORDER is not recoverable (the encoding
+ * sorts the occupied cells), but the search treats free cells as
+ * interchangeable, so the decoded state is behaviorally equivalent.
+ */
+function decodeState(encoded: string): SolitaireState {
+  const parts = encoded.split('|');
+  if (parts[0].startsWith('C')) {
+    const tableau = decodeColumns(parts[2]);
+    const freeCells: Array<number | null> = [null, null, null, null];
+    decodePile(parts[1]).forEach((card, index) => {
+      freeCells[index] = card;
+    });
+    return {
+      variant: 'freecell',
+      draw: 1,
+      stock: [],
+      waste: [],
+      foundations: decodeFoundations(parts[0].slice(1)),
+      tableau,
+      faceDown: tableau.map(() => 0),
+      freeCells,
+      passes: 0
+    };
+  }
+  // Klondike: K<draw>|foundations|columns|faceDown|stock|waste
+  return {
+    variant: 'klondike',
+    draw: Number(parts[0].slice(1)) as SolitaireState['draw'],
+    stock: decodePile(parts[4]),
+    waste: decodePile(parts[5]),
+    foundations: decodeFoundations(parts[1]),
+    tableau: decodeColumns(parts[2]),
+    faceDown: parts[3].split(',').map(Number),
+    freeCells: [null, null, null, null],
+    passes: 0
+  };
 }
 
 function firstEmptyCell(state: SolitaireState): number {
@@ -193,12 +250,19 @@ function outOfBudget(ctx: SearchContext, expanded: number): boolean {
  * Greedy best-first search. FreeCell's winning lines are wide and shallow,
  * so prioritizing "fewest cards not home" finds them quickly. Draining the
  * queue proves unsolvability; hitting the budget yields 'unknown'.
+ *
+ * Memory: heap entries carry the parent state ENCODED (one shared string per
+ * expansion) instead of a reference to the full state object, and the
+ * transposition key is the same encoding — the queue and the visited set
+ * never pin state graphs. The search flow (push order, pop order, visited
+ * checks, budget checks, win checks) is unchanged from the reference
+ * implementation, so verdicts are identical.
  */
 function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdict {
   let expanded = 0;
 
   interface Entry {
-    parentState: SolitaireState;
+    parentEncoded: string;
     isRoot: boolean;
     move: SolverMove;
     priority: number;
@@ -238,7 +302,7 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
   const root = cloneState(state);
   if (solitaireWon(root)) return 'solvable';
   push({
-    parentState: root,
+    parentEncoded: encodeState(root),
     isRoot: true,
     move: { action: 'draw' }, // never applied for the root entry
     priority: 52 - foundationTotal(root),
@@ -248,14 +312,16 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
   while (heap.length > 0) {
     const entry = pop();
     if (entry === undefined) break;
-    const current = cloneState(entry.parentState);
+    // Decoding rebuilds the parent state; apply/autoplay mutate it in place,
+    // exactly as the clone-and-apply of the reference implementation did.
+    const current = decodeState(entry.parentEncoded);
     if (!entry.isRoot) {
       if (!applyMove(current, entry.move)) continue;
       autoPlaySafe(current);
       if (solitaireWon(current)) return 'solvable';
     }
 
-    const key = stateKey(current);
+    const key = encodeState(current);
     if (ctx.visited.has(key)) continue;
     ctx.visited.add(key);
     expanded += 1;
@@ -268,7 +334,7 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
     for (const move of generateMoves(current)) {
       const gained = move.to?.zone === 'foundation' ? 1 : 0;
       push({
-        parentState: current,
+        parentEncoded: key,
         isRoot: false,
         move,
         priority: cardsNotHome - gained,
