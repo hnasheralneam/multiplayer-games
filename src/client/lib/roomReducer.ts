@@ -43,6 +43,7 @@ export type RoomAction =
   | { type: 'room'; room: PublicRoom; offset: number }
   | { type: 'cells'; cells: Array<{ i: number; n: number }>; by: string; seq: number }
   | { type: 'flag'; i: number; on: boolean; by: string }
+  | { type: 'flags'; flags: Array<{ i: number; on: boolean; by: string }> }
   | { type: 'life'; lives: number; by: string; i: number }
   | { type: 'recentClear'; seq: number }
   | { type: 'stale'; i: number; seq: number }
@@ -121,14 +122,19 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       let you = currentYou;
       if (currentYou?.role === 'player') {
         const me = action.room.players.find((player) => player.id === currentYou.id);
-        if (me) {
+
+        if (
+          me &&
+          (me.name !== currentYou.name ||
+            me.avatar !== currentYou.avatar ||
+            me.color !== currentYou.color)
+        ) {
           you = { ...currentYou, name: me.name, avatar: me.avatar, color: me.color };
         }
       }
       const roundChanged = action.room.round?.id !== state.room?.round?.id;
       const sudokuChanged = action.room.sudoku?.id !== state.room?.sudoku?.id;
-      // The result is broadcast once, when the round ends. Later room
-      // messages during the results screen omit it, so keep the local copy.
+
       const lastResult =
         action.room.lastResult ??
         (action.room.status === 'results' ? state.room?.lastResult : undefined);
@@ -159,6 +165,20 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       if (!state.room?.round) return state;
       const flags = state.room.round.flags.filter((flag) => flag.i !== action.i);
       if (action.on) flags.push({ i: action.i, by: action.by });
+      flags.sort((a, b) => a.i - b.i);
+      return {
+        ...state,
+        room: { ...state.room, round: { ...state.room.round, flags } }
+      };
+    }
+    case 'flags': {
+      if (!state.room?.round || action.flags.length === 0) return state;
+
+      const changed = new Set(action.flags.map((flag) => flag.i));
+      const flags = state.room.round.flags.filter((flag) => !changed.has(flag.i));
+      for (const flag of action.flags) {
+        if (flag.on) flags.push({ i: flag.i, by: flag.by });
+      }
       flags.sort((a, b) => a.i - b.i);
       return {
         ...state,
@@ -209,8 +229,7 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
           ...state.room,
           solitaire: {
             ...solitaire,
-            // Card moves alone cannot re-bury a card (undo); when the wire
-            // carries the face-down counts, they win over the clamped guess.
+
             faceDown: action.faceDown ?? solitaire.faceDown,
             moves: action.totalMoves,
             passes: action.passes,
@@ -260,8 +279,7 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
             ...state.room.mahjong,
             tiles: action.tiles,
             shuffles: action.shuffles,
-            // A shuffle re-labels every tile, so surviving picks would point
-            // at a different tile than the one chosen.
+
             selections: []
           }
         }

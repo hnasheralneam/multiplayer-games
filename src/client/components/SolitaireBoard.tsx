@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   RANK_LABELS,
@@ -22,11 +22,7 @@ interface Props {
   solitaire: PublicSolitaire;
   selected: number | null;
   disabled?: boolean;
-  /**
-   * Column height on offer below the top row, in card widths. A column that
-   * runs deeper than it holds at the natural 0.5-card fan compresses instead
-   * of pushing the cards smaller. Null until the stage has been measured.
-   */
+
   fanRoom?: number | null;
   onSelect: (card: number | null) => void;
   onMove: (card: number, to: SolitaireSlot) => void;
@@ -197,11 +193,6 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/**
- * Briefly fly `el` from `from` to where it sits now (FLIP): invert the delta,
- * then let a Web Animation carry it to rest. Used when cards are moved for the
- * player (safe autoplay, double-tap, click-moves) so they don't teleport.
- */
 function flyCard(el: HTMLElement, from: DOMRect, to: DOMRect, lift: boolean) {
   const dx = from.left - to.left;
   const dy = from.top - to.top;
@@ -235,8 +226,7 @@ function flyCard(el: HTMLElement, from: DOMRect, to: DOMRect, lift: boolean) {
       }
     };
   }
-  // If frames never tick (occluded or throttled window), the animation would
-  // hold the card mid-flight forever — snap it home instead.
+
   window.setTimeout(() => {
     if (activeFlights.get(el) === anim) {
       anim.cancel();
@@ -245,7 +235,6 @@ function flyCard(el: HTMLElement, from: DOMRect, to: DOMRect, lift: boolean) {
   }, FLIGHT_MS + 350);
 }
 
-/** Stable per-card location key, so a diff can tell "moved" from "re-measured". */
 function locationMap(solitaire: PublicSolitaire): Map<number, string> {
   const map = new Map<number, string>();
   solitaire.tableau.forEach((column, c) =>
@@ -263,7 +252,7 @@ function locationMap(solitaire: PublicSolitaire): Map<number, string> {
 
 const DRAG_THRESHOLD_PX = 5;
 
-export function SolitaireBoard({
+export const SolitaireBoard = memo(function SolitaireBoard({
   solitaire,
   selected,
   disabled = false,
@@ -289,9 +278,6 @@ export function SolitaireBoard({
   const [drag, setDrag] = useState<DragView | null>(null);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
 
-  // Drag handlers live on window, not on the card button: another player's
-  // move can unmount the button under the pointer mid-drag, which used to
-  // swallow pointerup/pointercancel and leave the ghost stuck "in hand".
   const latestRef = useRef({ onSelect, onMove });
   latestRef.current = { onSelect, onMove };
   const viewRef = useRef(view);
@@ -303,9 +289,6 @@ export function SolitaireBoard({
     setHoverKey(null);
   }, []);
 
-  // Abort a drag the moment its source is no longer the same run: someone
-  // else moved/covered/swept it, the table ended, or the pointer's snapshot
-  // went stale. The card must never keep following a hand it no longer owns.
   useEffect(() => {
     const info = dragRef.current;
     if (!info) return;
@@ -321,9 +304,6 @@ export function SolitaireBoard({
     if (!sameCards(movingCards(view, location), info.cards)) endDrag();
   }, [view, solitaire.id, disabled, endDrag]);
 
-  // A selection is only meaningful while that card still starts a legal run
-  // (or is a top card). Clear it when another player covers it or the round
-  // stops accepting moves, so pressing a destination never fires a dead move.
   useEffect(() => {
     if (selected === null) return;
     if (disabled) {
@@ -335,7 +315,6 @@ export function SolitaireBoard({
     if (cards.length === 0 || cards[0] !== selected) latestRef.current.onSelect(null);
   }, [view, selected, disabled]);
 
-  // New deal: nothing from the previous table may stay picked up.
   useEffect(() => {
     endDrag();
     latestRef.current.onSelect(null);
@@ -439,10 +418,6 @@ export function SolitaireBoard({
     handleVisibilityChange
   ]);
 
-  // Flight pass: after each commit, diff card locations against the previous
-  // state and fly whatever moved (safe autoplay, double-tap, click-moves) from
-  // where it used to be. Drag drops are skipped — the ghost already carried
-  // those cards to their drop point.
   useLayoutEffect(() => {
     const board = boardRef.current;
     const rects = new Map<number, { el: HTMLElement; rect: DOMRect }>();
@@ -472,7 +447,7 @@ export function SolitaireBoard({
     if (prev !== solitaire) dragMoveRef.current = null;
     rectsRef.current = rects;
     prevStateRef.current = solitaire;
-  });
+  }, [solitaire]);
 
   const clickCard = (card: number, slot: DropSource) => {
     if (suppressClickRef.current) return;
@@ -549,7 +524,7 @@ export function SolitaireBoard({
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
-      // pointer already released
+
     }
   };
 
@@ -816,4 +791,4 @@ export function SolitaireBoard({
         )}
     </div>
   );
-}
+});

@@ -14,11 +14,6 @@ import { loadToken, saveToken, type SoloRoom } from './storage';
 
 export type { ConnectionState, JoinIntent } from './roomReducer';
 
-/**
- * The room engine running inside the tab: same Room class as the server, but
- * messages cross a function call instead of a socket. Joining is instant and
- * nothing leaves the browser.
- */
 export function useRoomLocal(code: string, solo: SoloRoom | null) {
   const [state, dispatch] = useReducer(roomReducer, initialRoomState);
   const roomRef = useRef<Room | null>(null);

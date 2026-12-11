@@ -40,9 +40,7 @@ export function RoomChrome({
   centerSlotRef?: (el: HTMLDivElement | null) => void;
   sideSlotRef?: (el: HTMLDivElement | null) => void;
 }) {
-  // The menu is a dropdown, not a modal: Escape closes it. The handler lives
-  // in a ref because callers pass inline arrows and the parent re-renders on
-  // every room message.
+
   const onCloseMenuRef = useRef(onCloseMenu);
   onCloseMenuRef.current = onCloseMenu;
   useEffect(() => {

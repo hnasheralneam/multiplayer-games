@@ -42,7 +42,8 @@ export function Game({
   onEndGame
 }: GameProps) {
   const round = room.round;
-  const now = useNow(200);
+
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [mode, setMode] = useState<'reveal' | 'flag'>('reveal');
   const stageRef = useRef<HTMLDivElement>(null);

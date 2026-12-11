@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { PublicPlayer } from '../../shared/types';
 
 export interface SudokuEntryView {
@@ -28,7 +29,7 @@ function boxOf(i: number): number {
   return Math.floor(rowOf(i) / 3) * 3 + Math.floor(colOf(i) / 3);
 }
 
-export function SudokuBoard({
+export const SudokuBoard = memo(function SudokuBoard({
   givens,
   entries,
   notes,
@@ -108,4 +109,4 @@ export function SudokuBoard({
       })}
     </div>
   );
-}
+});

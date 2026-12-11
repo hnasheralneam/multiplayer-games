@@ -136,8 +136,7 @@ describe('roomReducer solitaire faceDown', () => {
   }
 
   it('applies the faceDown array carried on the wire', () => {
-    // Post-move state: the 6♥ sits on the 7♣, the 7♠ is flipped up. Undo
-    // re-buries it — card moves alone cannot express that.
+
     let state = roomReducer(stateWithSolitaire([[6], [], [], [], [45, 18], [], []], [0, 0, 0, 0, 0, 0, 0]), {
       type: 'solitaireMove',
       moves: [
@@ -158,8 +157,7 @@ describe('roomReducer solitaire faceDown', () => {
   });
 
   it('keeps the clamped faceDown when the wire omits it', () => {
-    // Forward direction: removing the 6♥ from under itself clamps fd down,
-    // and an old-style message without faceDown keeps that clamped value.
+
     const state = roomReducer(stateWithSolitaire([[6, 18], [], [], [], [45], [], []], [1, 0, 0, 0, 0, 0, 0]), {
       type: 'solitaireMove',
       moves: [
@@ -175,5 +173,86 @@ describe('roomReducer solitaire faceDown', () => {
     });
     expect(state.room?.solitaire?.faceDown).toEqual([0, 0, 0, 0, 0, 0, 0]);
     expect(state.room?.solitaire?.tableau[0]).toEqual([6]);
+  });
+});
+
+describe('roomReducer flag chord batch', () => {
+  function playingRound() {
+    return welcome(
+      initialRoomState,
+      room({
+        round: {
+          id: 'r1',
+          startedAt: 0,
+          width: 9,
+          height: 9,
+          mines: 10,
+          lives: 2,
+          revealed: [{ i: 0, n: 1 }],
+          flags: [{ i: 3, by: 'p2' }],
+          firstClickDone: true
+        }
+      })
+    );
+  }
+
+  it('applies a batched chord in one pass, matching sequential flag actions', () => {
+    const batch = [
+      { i: 3, on: false, by: 'p2' },
+      { i: 10, on: true, by: 'p1' },
+      { i: 5, on: true, by: 'p1' }
+    ];
+    const batched = roomReducer(playingRound(), { type: 'flags', flags: batch });
+    let sequential = playingRound();
+    for (const flag of batch) {
+      sequential = roomReducer(sequential, { type: 'flag', ...flag });
+    }
+    expect(batched.room?.round?.flags).toEqual([
+      { i: 5, by: 'p1' },
+      { i: 10, by: 'p1' }
+    ]);
+    expect(batched.room?.round?.flags).toEqual(sequential.room?.round?.flags);
+  });
+
+  it('is a no-op for an empty batch or a missing round', () => {
+    const state = playingRound();
+    expect(roomReducer(state, { type: 'flags', flags: [] })).toBe(state);
+    const lobby = welcome(initialRoomState, room());
+    expect(roomReducer(lobby, { type: 'flags', flags: [{ i: 1, on: true, by: 'p1' }] })).toBe(
+      lobby
+    );
+  });
+});
+
+describe('roomReducer you stability', () => {
+  const player = {
+    id: 'p1',
+    name: 'Maya',
+    avatar: '🦊' as const,
+    color: '#ff7a59',
+    isHost: true,
+    connected: true,
+    joinedAt: 0
+  };
+
+  it('keeps you identity stable across unchanged room messages', () => {
+    let state = welcome(initialRoomState, room({ players: [player] }));
+    const youBefore = state.you;
+    expect(youBefore).toBeTruthy();
+
+    state = roomReducer(state, {
+      type: 'room',
+      room: room({ players: [{ ...player }], status: 'playing' }),
+      offset: 0
+    });
+    expect(state.you).toBe(youBefore);
+
+    state = roomReducer(state, {
+      type: 'room',
+      room: room({ players: [{ ...player, name: 'Maya 2' }] }),
+      offset: 0
+    });
+    expect(state.you).not.toBe(youBefore);
+    expect(state.you?.name).toBe('Maya 2');
   });
 });

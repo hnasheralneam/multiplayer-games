@@ -34,13 +34,6 @@ const DRAGON_NAMES = ['Red dragon', 'Green dragon', 'White dragon'];
 const FLOWER_NAMES = ['Plum blossom', 'Orchid', 'Chrysanthemum', 'Bamboo'];
 const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
 
-/**
- * Tile type ids:
- *   0–8   circles 1–9      9–17  bamboo 1–9      18–26 characters 1–9
- *   27–30 winds            31–33 dragons
- *   34–37 flowers (unique tiles, match any other flower)
- *   38–41 seasons (unique tiles, match any other season)
- */
 export function tileFamily(type: number): MahjongFamily {
   if (type < 9) return 'circle';
   if (type < 18) return 'bamboo';
@@ -64,7 +57,6 @@ export function tileLabel(type: number): string {
   return `${SEASON_NAMES[type - 38]} season`;
 }
 
-/** Glyph for the tile face; circles and bamboo render pip patterns instead. */
 export function tileGlyph(type: number): string {
   if (type < 18) return '';
   if (type < 27) return CHARACTER_DIGITS[type - 18];
@@ -74,7 +66,6 @@ export function tileGlyph(type: number): string {
   return SEASON_GLYPHS[type - 38];
 }
 
-/** Tiles match when they share a type, or are both flowers / both seasons. */
 export function matchGroup(type: number): number {
   if (type <= 33) return type;
   return type <= 37 ? 34 : 38;
@@ -161,10 +152,6 @@ export function mahjongTileLayers(layout: MahjongLayout): number {
   return max + 1;
 }
 
-/**
- * Tile type groups dealt for a layout. Every group holds exactly four tile ids
- * that all match each other (flowers/seasons are four unique ids in one group).
- */
 export function mahjongTileGroups(layout: MahjongLayout): number[][] {
   const tileSet = MAHJONG_LAYOUTS[layout].tileSet;
   const groups: number[][] = [];
@@ -173,7 +160,7 @@ export function mahjongTileGroups(layout: MahjongLayout): number[][] {
     groups.push([34, 35, 36, 37]);
     groups.push([38, 39, 40, 41]);
   } else {
-    // Ranks 1–6 of each suit: circles 0–5, bamboo 9–14, characters 18–23.
+
     for (const type of [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23]) {
       groups.push([type, type, type, type]);
     }
@@ -216,7 +203,6 @@ function layoutGraph(layout: MahjongLayout): LayoutGraph {
   return graph;
 }
 
-/** A tile is free when nothing rests on it and its left or right edge is open. */
 export function isTileFree(layout: MahjongLayout, tiles: number[], index: number): boolean {
   if (index < 0 || index >= tiles.length || tiles[index] < 0) return false;
   const graph = layoutGraph(layout);

@@ -17,7 +17,6 @@ const RECENT_KEY = 'ms:recent';
 const SOUND_KEY = 'ms:sound';
 const SOLO_PREFIX = 'ms:solo:';
 
-/** A room that lives only in this tab — the game engine runs client-side. */
 export interface SoloRoom {
   game: GameKind;
   at: number;

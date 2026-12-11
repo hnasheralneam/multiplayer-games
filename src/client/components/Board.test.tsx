@@ -1,0 +1,147 @@
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import type { PublicPlayer } from '../../shared/types';
+import { Board, cellRenderCounts } from './Board';
+
+afterEach(() => {
+  cleanup();
+  cellRenderCounts.clear();
+});
+
+const players = new Map<string, PublicPlayer>();
+
+function baseProps(
+  overrides: Partial<ComponentProps<typeof Board>> = {}
+): ComponentProps<typeof Board> {
+  return {
+    width: 3,
+    height: 3,
+    revealed: new Map<number, number>(),
+    flags: new Map<number, string>(),
+    players,
+    meId: 'me',
+    mode: 'reveal',
+    disabled: false,
+    onReveal: () => undefined,
+    onFlag: () => undefined,
+    onChord: () => undefined,
+    onFlagChord: () => undefined,
+    recent: new Map<number, string>(),
+    stale: null,
+    ...overrides
+  };
+}
+
+function counts(): number[] {
+  return Array.from({ length: 9 }, (_, i) => cellRenderCounts.get(i) ?? 0);
+}
+
+describe('Board memo chain', () => {
+  it('renders every cell once on mount', () => {
+    render(<Board {...baseProps()} />);
+    expect(counts()).toEqual(Array(9).fill(1));
+  });
+
+  it('skips all cells when re-rendered with identical props', () => {
+    const props = baseProps();
+    const { rerender } = render(<Board {...props} />);
+
+    rerender(<Board {...props} />);
+    expect(counts()).toEqual(Array(9).fill(1));
+  });
+
+  it('re-renders only the changed cell when one cell updates', () => {
+    const props = baseProps();
+    const { rerender } = render(<Board {...props} />);
+
+    const revealed = new Map<number, number>(props.revealed);
+    revealed.set(4, 2);
+    rerender(<Board {...props} revealed={revealed} />);
+    expect(counts()).toEqual([1, 1, 1, 1, 2, 1, 1, 1, 1]);
+  });
+
+  it('keeps a stable activate across renders and reads the latest state', () => {
+    const onReveal = vi.fn();
+    const onFlag = vi.fn();
+    const onChord = vi.fn();
+    const props = baseProps({ onReveal, onFlag, onChord });
+    const { rerender, container } = render(<Board {...props} />);
+    const cell = (i: number) =>
+      container.querySelector<HTMLButtonElement>(`[data-index="${i}"]`)!;
+
+    fireEvent.click(cell(4));
+    expect(onReveal).toHaveBeenCalledWith(4);
+
+    const revealed = new Map<number, number>([[4, 1]]);
+    rerender(<Board {...props} revealed={revealed} />);
+    fireEvent.click(cell(4));
+    expect(onChord).toHaveBeenCalledWith(4);
+
+    const flags = new Map<number, string>([[5, 'me']]);
+    rerender(<Board {...props} flags={flags} />);
+    fireEvent.click(cell(5));
+    expect(onFlag).toHaveBeenCalledWith(5);
+
+    rerender(<Board {...props} mode="flag" flags={new Map()} />);
+    fireEvent.click(cell(6));
+    expect(onFlag).toHaveBeenCalledWith(6);
+
+    const onReveal2 = vi.fn();
+    rerender(<Board {...baseProps({ onReveal: onReveal2 })} />);
+    fireEvent.click(cell(7));
+    expect(onReveal2).toHaveBeenCalledWith(7);
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Board keyboard navigation and long-press (behavior unchanged)', () => {
+  it('moves focus with arrow keys and acts on the focused cell', () => {
+    const onReveal = vi.fn();
+    const onFlag = vi.fn();
+    const { container } = render(<Board {...baseProps({ onReveal, onFlag })} />);
+    const grid = container.querySelector<HTMLElement>('[role="grid"]')!;
+    const cell = (i: number) =>
+      container.querySelector<HTMLButtonElement>(`[data-index="${i}"]`)!;
+
+    expect(cell(0).tabIndex).toBe(0);
+
+    fireEvent.keyDown(grid, { key: 'ArrowRight' });
+    expect(cell(1).tabIndex).toBe(0);
+    expect(cell(0).tabIndex).toBe(-1);
+
+    fireEvent.keyDown(grid, { key: 'ArrowDown' });
+    expect(cell(4).tabIndex).toBe(0);
+
+    fireEvent.keyDown(grid, { key: 'f' });
+    expect(onFlag).toHaveBeenCalledWith(4);
+    fireEvent.keyDown(grid, { key: ' ' });
+    expect(onReveal).toHaveBeenCalledWith(4);
+  });
+
+  it('long-press flags a hidden tile and suppresses the following click', () => {
+    vi.useFakeTimers();
+    try {
+      const onFlag = vi.fn();
+      const onReveal = vi.fn();
+      const { container } = render(
+        <Board {...baseProps({ onFlag, onReveal })} />
+      );
+      const cell4 = container.querySelector<HTMLButtonElement>(
+        '[data-index="4"]'
+      )!;
+
+      fireEvent.pointerDown(cell4, { pointerType: 'touch' });
+      act(() => {
+        vi.advanceTimersByTime(340);
+      });
+      expect(onFlag).toHaveBeenCalledWith(4);
+
+      fireEvent.click(cell4);
+      expect(onFlag).toHaveBeenCalledTimes(1);
+      expect(onReveal).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

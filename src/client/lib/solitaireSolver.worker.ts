@@ -12,8 +12,6 @@ interface SolveResponse {
   verdict: SolveVerdict;
 }
 
-// The tsconfig has no WebWorker lib; a minimal local view of `self` avoids
-// pulling DOM window types into the worker.
 const ctx = self as unknown as {
   onmessage: ((event: MessageEvent<SolveRequest>) => void) | null;
   postMessage(message: SolveResponse): void;
@@ -21,8 +19,7 @@ const ctx = self as unknown as {
 
 ctx.onmessage = (event) => {
   const { id, state, budgetMs } = event.data;
-  // solveSolitaire re-throws non-budget errors; an uncaught throw would kill
-  // the worker silently, so report 'unknown' instead.
+
   let verdict: SolveVerdict;
   try {
     verdict = solveSolitaire(state, { budgetMs });

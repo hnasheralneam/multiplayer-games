@@ -39,7 +39,8 @@ export function SolitaireGame({
   onEndGame
 }: SolitaireGameProps) {
   const solitaire = room.solitaire;
-  const now = useNow(200);
+
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [selected, setSelected] = useState<number | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -59,21 +60,13 @@ export function SolitaireGame({
     if (!present) setSelected(null);
   }, [solitaire, selected]);
 
-  // One size per round: the table is dealt with a 7-card run on its tallest
-  // column (Klondike and FreeCell alike), so its fixed-ratio board spans
-  // 1.64 card widths above the columns and 4.4 inside them — 6.04 total (see
-  // .solitaire-board).Cards stay at the size that fit the deal for the whole
-  // round; a column that grows deeper compresses its own fan instead of
-  // pushing cards smaller (the classic solitaire squeeze).
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
     const update = () => {
       const stageTop = stage.getBoundingClientRect().top + window.scrollY;
       const viewportH = window.visualViewport?.height ?? window.innerHeight;
-      // Space left of the stage's own chrome: its padding and border sit
-      // between the board and the stage box, and the page keeps 48px further
-      // down under the table.
+
       const available = Math.max(260, viewportH - stageTop - 83);
       const card = Math.max(30, Math.floor(available / 6.04));
       setFit((prev) => {

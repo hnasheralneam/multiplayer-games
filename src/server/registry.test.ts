@@ -31,7 +31,7 @@ describe('POST /api/rooms input validation', () => {
     for (const preset of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
       const room = createWith({ preset });
       expect(room.settings.preset).toBe('classic');
-      // The zombie-round symptom: undefined board dimensions.
+
       expect(Number.isFinite(room.settings.width)).toBe(true);
       expect(Number.isFinite(room.settings.height)).toBe(true);
       expect(Number.isFinite(room.settings.mines)).toBe(true);

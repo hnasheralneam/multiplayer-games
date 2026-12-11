@@ -22,8 +22,7 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   } finally {
-    // The fallback textarea must leave the DOM on every path; removing it
-    // only on success leaked it whenever execCommand threw.
+
     if (textarea?.parentNode) textarea.parentNode.removeChild(textarea);
   }
 }

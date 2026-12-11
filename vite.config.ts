@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 const backendPort = process.env.PORT ?? '3000';
@@ -21,5 +21,9 @@ export default defineConfig({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true
+  },
+  test: {
+    environment: 'jsdom',
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.worktrees/**', '**/.shots/**']
   }
 });

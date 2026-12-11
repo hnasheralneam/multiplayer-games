@@ -41,8 +41,7 @@ export function Home() {
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
-  // Two synchronous clicks in one tick both read creating === null from
-  // stale state; a ref gates immediately.
+
   const creatingRef = useRef(false);
 
   useEffect(() => {

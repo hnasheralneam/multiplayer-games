@@ -137,8 +137,6 @@ export function generateSudoku(
   const indices = shuffleInPlace([...Array(81).keys()], random);
   let clues = 81;
 
-  // Clues left per row, column, and box. Removal must never drop one to zero,
-  // otherwise a difficulty can produce a fully blank line that reads as a bug.
   const rowLeft = new Array<number>(9).fill(9);
   const colLeft = new Array<number>(9).fill(9);
   const boxLeft = new Array<number>(9).fill(9);

@@ -1,5 +1,3 @@
-// Runs before first paint so the saved theme applies without a flash.
-// Kept as a separate file (not inline) because the app ships a strict CSP.
 (() => {
   try {
     const saved = localStorage.getItem('ms:theme');

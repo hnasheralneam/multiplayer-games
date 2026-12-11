@@ -1,4 +1,3 @@
-/* Wire smoke test: exercises the real server protocol over two sockets. */
 import WebSocket from 'ws';
 
 const BASE = process.env.BASE ?? 'http://localhost:3210';
@@ -46,7 +45,6 @@ await guest.joined;
 if (hostId.length !== 8) fail(`player id length ${hostId.length}, expected 8`);
 console.log('ids are short:', hostId);
 
-// --- minesweeper: reveal delta + slim cursor ---
 host.send({ t: 'start' });
 await host.waitFor((m) => m.t === "room" && m.room.status === "playing" && m.room.round, 4000);
 guest.drain();
@@ -62,7 +60,6 @@ const cells = await guest.waitFor((m) => m.t === 'cells');
 if (!cells || !Array.isArray(cells.cells)) fail('no cells delta');
 console.log('reveal delta:', JSON.stringify(cells).slice(0, 90));
 
-// --- klondike: incremental moves, result sent once ---
 host.send({ t: 'lobby' });
 await host.waitFor((m) => m.t === 'room' && m.room.status === 'lobby');
 host.send({
@@ -79,7 +76,6 @@ if (!sol || !Array.isArray(sol.moves)) fail('no solitaireMove');
 if (guest.inbox.some((m) => m.t === 'room')) fail('full room broadcast during solitaire play');
 console.log('solitaireMove:', JSON.stringify(sol).slice(0, 140));
 
-// force the round to end, then check result-then-omit behaviour
 host.send({ t: 'lobby' });
 await host.waitFor((m) => m.t === 'room' && m.room.status === 'lobby');
 host.send({
@@ -92,7 +88,7 @@ await host.waitFor((m) => m.t === "room" && m.room.status === "playing" && m.roo
 host.drain();
 host.send({ t: 'reveal', i: 40 });
 await sleep(120);
-// find a mine via the host's own game: reveal cells until the round ends
+
 for (let i = 0; i < 81; i += 1) {
   const done = guest.inbox.find((m) => m.t === 'room' && m.room.status === 'results');
   if (done) break;
@@ -109,7 +105,6 @@ if (!after) fail('no room broadcast for profile change');
 if (after.room.lastResult !== undefined) fail('lastResult re-sent on a routine broadcast');
 console.log('later broadcast omitted lastResult ✓');
 
-// --- mahjong: select delta ---
 await sleep(300);
 host.send({ t: 'lobby' });
 await host.waitFor((m) => m.t === 'room' && m.room.status === 'lobby');
@@ -127,7 +122,6 @@ if (!sel) fail('no mahjongSelect message');
 if (JSON.stringify(sel).length > 80) fail('mahjongSelect too big: ' + JSON.stringify(sel));
 console.log('mahjongSelect:', JSON.stringify(sel));
 
-// --- disconnect leave-cursor + resume with token ---
 guest.drain();
 host.ws.close();
 const leave = await guest.waitFor((m) => m.t === 'cursor' && m.leave === true);

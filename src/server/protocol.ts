@@ -76,11 +76,6 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   return result.data as ClientMessage;
 }
 
-// POST /api/rooms is untrusted HTTP input; the WS path has zod, this one
-// needs it too. Every field is narrowed on its own: a field that fails its
-// shape is dropped so the registry falls back to its default — never NaN
-// (maxPlayers), never a prototype-chain key (preset: "constructor" and
-// friends are not boards).
 const createFields = {
   game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
   preset: z.enum(['cozy', 'classic', 'big']),

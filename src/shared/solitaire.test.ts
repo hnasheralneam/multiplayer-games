@@ -24,20 +24,19 @@ function foundationRun(suitIndex: number, throughRank: number): number[] {
   return Array.from({ length: throughRank }, (_, index) => suitIndex * 13 + index);
 }
 
-// Card ints: suitIndex * 13 + (rank - 1). spades 0, hearts 1, diamonds 2, clubs 3.
 describe('isSafeAutoMove', () => {
   it('always sends aces and twos up', () => {
     const state = bareState({
       tableau: [[0], [14], [15], [], [], [], [], []],
       foundations: [[], [13], [], []]
     });
-    expect(isSafeAutoMove(state, 0)).toBe(true); // A♠
-    expect(isSafeAutoMove(state, 14)).toBe(true); // 2♥ with A♥ already home
-    expect(isSafeAutoMove(state, 15)).toBe(false); // 3♥ needs its foundation at 2
+    expect(isSafeAutoMove(state, 0)).toBe(true);
+    expect(isSafeAutoMove(state, 14)).toBe(true);
+    expect(isSafeAutoMove(state, 15)).toBe(false);
   });
 
   it('holds a five until both opposite foundations reach four and the other black reaches three', () => {
-    // 5♠ in a free cell with A-4♠ already home; hearts/diamonds/clubs vary.
+
     const state = bareState({
       freeCells: [4, null, null, null],
       foundations: [

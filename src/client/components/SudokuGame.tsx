@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SUDOKU_DIFFICULTIES,
   type PublicRoom,
@@ -26,10 +26,6 @@ function firstEmpty(givens: number[]): number | null {
   return null;
 }
 
-// Arrow vectors by key name (main block) plus numpad codes so the 4/6/8/2
-// cluster steers even with NumLock off, where browsers report Home/End/
-// Prior/Next; the diagonals move both axes. A digit in event.key always wins
-// (that is NumLock ON), so numpad numbers still enter numbers.
 const NAV_DIRS: Record<string, [number, number]> = {
   ArrowUp: [-1, 0],
   ArrowRight: [0, 1],
@@ -68,7 +64,8 @@ export function SudokuGame({
   onEndGame
 }: SudokuGameProps) {
   const sudoku = room.sudoku;
-  const now = useNow(200);
+
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const [selected, setSelected] = useState<number | null>(null);
   const [notes, setNotes] = useState<Map<number, Set<number>>>(new Map());
@@ -82,13 +79,8 @@ export function SudokuGame({
     }
   }, [sudoku?.id]);
 
-  // Set during render to the latest keydown logic; the window listener below
-  // is registered once on mount and just forwards events to it.
   const keysRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
 
-  // The keyboard works from anywhere on the page, not just when the board has
-  // focus: clicking the number pad (or any button) moves focus away from the
-  // stage, and keys would otherwise stop doing anything.
   useEffect(() => {
     const onWindowKeyDown = (event: globalThis.KeyboardEvent) => keysRef.current(event);
     window.addEventListener('keydown', onWindowKeyDown);
@@ -108,9 +100,16 @@ export function SudokuGame({
     [room.players]
   );
 
+  const resuming = Boolean(room.resumeAt && serverNow < room.resumeAt);
+
+  const resumingRef = useRef(resuming);
+  resumingRef.current = resuming;
+  const choose = useCallback((i: number) => {
+    if (!resumingRef.current) setSelected(i);
+  }, []);
+
   if (!sudoku) return null;
 
-  const resuming = Boolean(room.resumeAt && serverNow < room.resumeAt);
   const canPlay =
     connected && room.status === 'playing' && you.role === 'player' && !resuming;
   const endedAt = sudoku.endedAt ?? serverNow;
@@ -121,8 +120,7 @@ export function SudokuGame({
   const remaining = 81 - filled;
   const selectedGiven = selected !== null && Boolean(sudoku.givens[selected]);
   const selectedEntry = selected !== null ? entries.get(selected) : undefined;
-  // Correct numbers are final on the server; reflect that here so the pad and
-  // erase never offer an action another player's point could hinge on.
+
   const selectedLocked = Boolean(selectedEntry && !selectedEntry.wrong);
   const selectedDigit =
     selected === null ? 0 : sudoku.givens[selected] || entries.get(selected)?.digit || 0;
@@ -137,13 +135,6 @@ export function SudokuGame({
   for (const entry of entries.values()) {
     if (!entry.wrong) digitCounts.set(entry.digit, (digitCounts.get(entry.digit) ?? 0) + 1);
   }
-
-  const choose = (i: number) => {
-    // Spectators and the resuming window must not select cells the pad
-    // cannot act on.
-    if (!canPlay) return;
-    setSelected(i);
-  };
 
   const toggleNote = (digit: number) => {
     if (!canPlay || selected === null || selectedGiven || entries.has(selected)) return;
@@ -192,7 +183,7 @@ export function SudokuGame({
 
   keysRef.current = (event: globalThis.KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    // Leave the keys to text fields and open modals.
+
     const target = event.target as Element | null;
     if (
       target?.closest?.(

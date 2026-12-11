@@ -15,9 +15,9 @@ import { cardSuitIndex, type SolitaireSlot } from '../../shared/types';
 export type SolveVerdict = 'solvable' | 'unsolvable' | 'unknown';
 
 export interface SolveOptions {
-  /** Wall-clock budget in milliseconds. Default 5000. */
+
   budgetMs?: number;
-  /** Maximum number of explored positions. Default 400000. */
+
   maxNodes?: number;
 }
 
@@ -41,35 +41,72 @@ function cloneState(state: SolitaireState): SolitaireState {
   };
 }
 
-/**
- * Transposition key. Free cells are interchangeable so they are sorted;
- * pass counts are irrelevant (passes are unlimited) and merged.
- */
-function stateKey(state: SolitaireState): string {
+function encodeState(state: SolitaireState): string {
   const foundations = state.foundations.map((pile) => pile.length).join(',');
   const columns = state.tableau.map((column) => column.join('.')).join(';');
   if (state.variant === 'freecell') {
     const cells = state.freeCells
       .filter((card): card is number => card !== null)
       .sort((a, b) => a - b)
-      .join(',');
-    return `f${foundations}|c${cells}|t${columns}`;
+      .join('.');
+    return `C${foundations}|${cells}|${columns}`;
   }
-  const stock = state.stock.join('.');
-  const waste = state.waste.join('.');
-  const faceDown = state.faceDown.join(',');
-  return `f${foundations}|t${columns}|d${faceDown}|s${stock}|w${waste}`;
+  return `K${state.draw}|${foundations}|${columns}|${state.faceDown.join(',')}|${state.stock.join('.')}|${state.waste.join('.')}`;
+}
+
+function decodeFoundations(text: string): number[][] {
+  const lengths = text.split(',').map(Number);
+  return [0, 1, 2, 3].map((suit) =>
+    Array.from({ length: lengths[suit] ?? 0 }, (_, rank) => suit * 13 + rank)
+  );
+}
+
+function decodeColumns(text: string): number[][] {
+  return text.split(';').map((column) => (column === '' ? [] : column.split('.').map(Number)));
+}
+
+function decodePile(text: string): number[] {
+  return text === '' ? [] : text.split('.').map(Number);
+}
+
+function decodeState(encoded: string): SolitaireState {
+  const parts = encoded.split('|');
+  if (parts[0].startsWith('C')) {
+    const tableau = decodeColumns(parts[2]);
+    const freeCells: Array<number | null> = [null, null, null, null];
+    decodePile(parts[1]).forEach((card, index) => {
+      freeCells[index] = card;
+    });
+    return {
+      variant: 'freecell',
+      draw: 1,
+      stock: [],
+      waste: [],
+      foundations: decodeFoundations(parts[0].slice(1)),
+      tableau,
+      faceDown: tableau.map(() => 0),
+      freeCells,
+      passes: 0
+    };
+  }
+
+  return {
+    variant: 'klondike',
+    draw: Number(parts[0].slice(1)) as SolitaireState['draw'],
+    stock: decodePile(parts[4]),
+    waste: decodePile(parts[5]),
+    foundations: decodeFoundations(parts[1]),
+    tableau: decodeColumns(parts[2]),
+    faceDown: parts[3].split(',').map(Number),
+    freeCells: [null, null, null, null],
+    passes: 0
+  };
 }
 
 function firstEmptyCell(state: SolitaireState): number {
   return state.freeCells.indexOf(null);
 }
 
-/**
- * All legal moves in priority order: foundation plays, revealing tableau
- * moves, other tableau moves (including foundation pull-backs in Klondike),
- * free-cell parking, then draw/recycle.
- */
 function generateMoves(state: SolitaireState): SolverMove[] {
   const foundationMoves: SolverMove[] = [];
   const revealMoves: SolverMove[] = [];
@@ -114,7 +151,7 @@ function generateMoves(state: SolitaireState): SolverMove[] {
       if (position < column.length - 1 && !isDescendingAlternating(run)) break;
       for (let j = 0; j < state.tableau.length; j += 1) {
         if (j === i) continue;
-        // Moving a whole column onto an empty column only relabels columns.
+
         if (position === 0 && state.tableau[j].length === 0) continue;
         const to: SolitaireSlot = { zone: 'tableau', index: j };
         if (canPlace(state, run, to)) {
@@ -130,10 +167,6 @@ function generateMoves(state: SolitaireState): SolverMove[] {
     }
   }
 
-  // In FreeCell a foundation card never needs to come back down (known
-  // theorem); in Klondike it occasionally does. A safe card would be swept
-  // straight back up by the forced autoplay, so only unsafe tops can
-  // meaningfully be pulled.
   if (state.variant === 'klondike') {
     for (let suit = 0; suit < 4; suit += 1) {
       const pile = state.foundations[suit];
@@ -189,16 +222,11 @@ function outOfBudget(ctx: SearchContext, expanded: number): boolean {
   return Date.now() > ctx.deadline || expanded > ctx.maxNodes;
 }
 
-/**
- * Greedy best-first search. FreeCell's winning lines are wide and shallow,
- * so prioritizing "fewest cards not home" finds them quickly. Draining the
- * queue proves unsolvability; hitting the budget yields 'unknown'.
- */
 function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdict {
   let expanded = 0;
 
   interface Entry {
-    parentState: SolitaireState;
+    parentEncoded: string;
     isRoot: boolean;
     move: SolverMove;
     priority: number;
@@ -238,9 +266,9 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
   const root = cloneState(state);
   if (solitaireWon(root)) return 'solvable';
   push({
-    parentState: root,
+    parentEncoded: encodeState(root),
     isRoot: true,
-    move: { action: 'draw' }, // never applied for the root entry
+    move: { action: 'draw' },
     priority: 52 - foundationTotal(root),
     depth: 0
   });
@@ -248,14 +276,15 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
   while (heap.length > 0) {
     const entry = pop();
     if (entry === undefined) break;
-    const current = cloneState(entry.parentState);
+
+    const current = decodeState(entry.parentEncoded);
     if (!entry.isRoot) {
       if (!applyMove(current, entry.move)) continue;
       autoPlaySafe(current);
       if (solitaireWon(current)) return 'solvable';
     }
 
-    const key = stateKey(current);
+    const key = encodeState(current);
     if (ctx.visited.has(key)) continue;
     ctx.visited.add(key);
     expanded += 1;
@@ -268,7 +297,7 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
     for (const move of generateMoves(current)) {
       const gained = move.to?.zone === 'foundation' ? 1 : 0;
       push({
-        parentState: current,
+        parentEncoded: key,
         isRoot: false,
         move,
         priority: cardsNotHome - gained,
@@ -280,23 +309,10 @@ function searchBestFirst(state: SolitaireState, ctx: SearchContext): SolveVerdic
   return ctx.cutShort ? 'unknown' : 'unsolvable';
 }
 
-/**
- * Depth-first search with legal-move ordering (foundations, revealing
- * moves, stock last). Klondike wins are long narrow sequences, so
- * committing deeply finds them far faster than best-first; the
- * transposition set keeps it complete and makes immediate move-undoing
- * cycles free. The budget aborts via exception — returning a value would
- * only prune one node and let the rest of the tree keep diving.
- *
- * Unlike the FreeCell engine this works on ONE mutable working state with
- * apply/undo (no per-child clones): face-down cards are stored negative,
- * foundations as per-suit rank counters, and every move records how to
- * reverse itself, including the forced safe-autoplay sweep.
- */
 const BUDGET_ABORT = Symbol('budget-abort');
 
 interface UndoState {
-  /** Face-down cards stored as -(card + 1). */
+
   tableau: number[][];
   foundationRank: number[];
   stock: number[];
@@ -339,7 +355,6 @@ function undoIsRed(card: number): boolean {
   return suit === 1 || suit === 2;
 }
 
-/** Card's rank minus the foundation top: can this card fly home right now? */
 function canGoHome(work: UndoState, card: number): boolean {
   const rank = undoCardRank(card);
   return work.foundationRank[undoCardSuit(card)] === rank - 1;
@@ -358,10 +373,6 @@ function undoSafe(work: UndoState, card: number): boolean {
   return true;
 }
 
-/**
- * Plays every safe card home, recording raw restore closures. The sweep is
- * deterministic, so restoring in reverse exactly reproduces the prior state.
- */
 function sweepSafe(work: UndoState): UndoRecord[] {
   const records: UndoRecord[] = [];
   let swept = true;
@@ -419,8 +430,7 @@ function isUndoRun(cards: number[]): boolean {
 
 function undoKey(work: UndoState): string {
   const columns = work.tableau.map((column) => column.join('.')).join(';');
-  // Passes are excluded: recycling is unlimited, so positions differing
-  // only in pass count are equivalent and must share a transposition key.
+
   return `${work.foundationRank.join(',')}|${columns}|${work.stock.join('.')}|${work.waste.join('.')}`;
 }
 
@@ -433,11 +443,6 @@ type UndoMove =
   | { kind: 'draw' }
   | { kind: 'recycle' };
 
-/**
- * Applies a move to the working state and returns its undo closure, or
- * null when the move is illegal. Move shapes: [source, position, target]
- * for tableau runs, plus dedicated forms for waste/cell/foundation/draw.
- */
 function applyUndoMove(
   work: UndoState,
   move: UndoMove
@@ -515,7 +520,7 @@ function applyUndoMove(
       const rank = work.foundationRank[suit];
       if (rank === 0) return null;
       const card = suit * 13 + rank - 1;
-      if (undoSafe(work, card)) return null; // a safe pull would be swept straight back
+      if (undoSafe(work, card)) return null;
       const target = work.tableau[move.to];
       if (target.length === 0) {
         if (rank !== 13) return null;
@@ -537,8 +542,7 @@ function applyUndoMove(
       for (let i = 0; i < count; i += 1) {
         work.waste.push(work.stock.pop() as number);
       }
-      // The last-drawn card sits on top of the waste; popping the waste and
-      // pushing the stock restores the exact original stock order.
+
       return () => {
         for (let i = 0; i < count; i += 1) {
           work.stock.push(work.waste.pop() as number);
@@ -569,7 +573,6 @@ function applyUndoMove(
 function generateUndoMoves(work: UndoState): UndoMove[] {
   const moves: UndoMove[] = [];
 
-  // Foundation plays first (waste top, then column tops).
   const wasteTop = work.waste.length > 0 ? work.waste[work.waste.length - 1] : null;
   if (wasteTop !== null && canGoHome(work, wasteTop)) {
     moves.push({ kind: 'waste-foundation' });
@@ -582,7 +585,6 @@ function generateUndoMoves(work: UndoState): UndoMove[] {
     }
   }
 
-  // Revealing tableau moves, then the rest.
   const revealMoves: UndoMove[] = [];
   const plainMoves: UndoMove[] = [];
   for (let i = 0; i < work.tableau.length; i += 1) {
@@ -593,7 +595,7 @@ function generateUndoMoves(work: UndoState): UndoMove[] {
       if (position < source.length - 1 && !isUndoRun(run)) break;
       for (let j = 0; j < work.tableau.length; j += 1) {
         if (j === i) continue;
-        // Whole face-up column onto an empty column only relabels columns.
+
         if (position === 0 && work.tableau[j].length === 0) continue;
         const target = work.tableau[j];
         const legal =
@@ -624,7 +626,6 @@ function generateUndoMoves(work: UndoState): UndoMove[] {
 
   moves.push(...plainMoves);
 
-  // Unsafe foundation pulls.
   for (let suit = 0; suit < 4; suit += 1) {
     const rank = work.foundationRank[suit];
     if (rank === 0) continue;
@@ -682,9 +683,7 @@ export function searchDfs(
   };
 
   try {
-    // A depth-limit prune means the search never saw the whole tree: the
-    // position may still be winnable, so report 'unknown' (as the best-first
-    // pass does) instead of a false 'unsolvable'.
+
     return search(0) ? 'solvable' : ctx.cutShort ? 'unknown' : 'unsolvable';
   } catch (error) {
     if (error === BUDGET_ABORT) {
@@ -695,12 +694,6 @@ export function searchDfs(
   }
 }
 
-/**
- * Solve for 'is the game winnable from here', matching the game as actually
- * played (every action is followed by the forced safe-autoplay sweep).
- * FreeCell uses best-first; Klondike tries ordered DFS first, then a
- * best-first pass with any leftover budget.
- */
 export function solveSolitaire(state: SolitaireState, options: SolveOptions = {}): SolveVerdict {
   const budgetMs = options.budgetMs ?? 5000;
   const maxNodes = options.maxNodes ?? 400_000;

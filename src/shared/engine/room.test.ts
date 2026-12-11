@@ -88,22 +88,18 @@ describe('room flow', () => {
       avatar: '🦊',
       token: 'host-token'
     });
-    // A duplicate join on the same socket: double submit, retry logic, or a
-    // reconnect path reusing one Client.
+
     room.handleJoin(client, { t: 'join', code: 'K7QP', name: 'Maya', avatar: '🦊' });
 
     expect(room.players.size).toBe(1);
     expect(room.connectedPlayers()).toBe(1);
     expect(client.messages.filter((message) => message.t === 'welcome')).toHaveLength(2);
 
-    // Someone else arriving must reach the duplicated socket exactly once.
     client.messages.length = 0;
     const guest = testClient();
     room.handleJoin(guest, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
     expect(client.messages.filter((message) => message.t === 'room')).toHaveLength(1);
 
-    // Disconnect plus the seat TTL sweep removes the seat completely —
-    // the phantom twin used to survive forever with connected: true.
     room.disconnect(client);
     room.disconnect(guest);
     expect(room.connectedPlayers()).toBe(0);
@@ -122,11 +118,9 @@ describe('room flow', () => {
     expect(room.hostId).toBe(guestId);
     expect(room.toPublic().players[0].isHost).toBe(true);
 
-    // The room is usable: the recovered host can start a game.
     room.handleMessage(guest, { t: 'start' });
     expect(room.status).toBe('countdown');
 
-    // A late creator with the create token no longer steals the seat.
     const creator = testClient();
     room.handleJoin(creator, {
       t: 'join',
@@ -149,13 +143,10 @@ describe('room flow', () => {
     expect(hidden.length).toBeGreaterThan(1);
     const [flagCell, revealCell] = hidden;
 
-    // The round-opening reveal consumed lastActionAt at T.
     vi.advanceTimersByTime(30);
     room.handleMessage(host, { t: 'flag', i: flagCell });
     expect(round.flags.has(flagCell)).toBe(true);
 
-    // T+80: the flag must not have pushed the shared 55 ms window forward,
-    // so the reveal lands even though it is only 50 ms past the flag.
     vi.advanceTimersByTime(50);
     room.handleMessage(host, { t: 'reveal', i: revealCell });
     expect(round.revealed.has(revealCell)).toBe(true);
@@ -326,8 +317,14 @@ describe('room flow', () => {
     const hostId = room.toPublic().players.find((player) => player.isHost)!.id;
     room.handleMessage(host, { t: 'flagChord', i: 22 });
     expect(room.round?.flags.get(14)).toBe(hostId);
-    const synced = guest.messages.filter((message) => message.t === 'flag');
-    expect(synced.filter((message) => message.t === 'flag' && message.i === 14 && message.on)).toHaveLength(1);
+
+    const synced = guest.messages.filter((message) => message.t === 'flags');
+    expect(synced).toHaveLength(1);
+    expect(
+      synced[0].t === 'flags' &&
+        synced[0].flags.some((flag) => flag.i === 14 && flag.on && flag.by === hostId)
+    ).toBe(true);
+    expect(guest.messages.some((message) => message.t === 'flag')).toBe(false);
   });
 
   it('counts existing flags when auto-flagging the rest', () => {
@@ -441,21 +438,18 @@ describe('room flow', () => {
     room.handleMessage(host, { t: 'sudoku', i: cell, digit: answer });
     expect(sudoku.entries.get(cell)).toEqual({ digit: answer, by: hostId, wrong: false });
 
-    // Nobody, not even the author, may erase a correct entry
     for (const client of [guest, host]) {
       vi.advanceTimersByTime(40);
       room.handleMessage(client, { t: 'sudoku', i: cell, digit: 0 });
       expect(sudoku.entries.get(cell)?.digit).toBe(answer);
     }
 
-    // ...or overwrite it with their own number to claim the point
     vi.advanceTimersByTime(40);
     room.handleMessage(guest, { t: 'sudoku', i: cell, digit: wrongDigit });
     expect(sudoku.entries.get(cell)).toEqual({ digit: answer, by: hostId, wrong: false });
     expect(sudoku.stats.get(hostId)).toEqual({ correct: 1, wrong: 0 });
     expect(sudoku.stats.get(guestId)).toEqual({ correct: 0, wrong: 0 });
 
-    // Wrong entries stay fixable, and the erase is charged to the entry's owner
     const other = sudoku.givens.findIndex(
       (digit, index) => digit === 0 && index !== cell
     );
@@ -493,8 +487,7 @@ describe('room flow', () => {
 
     guest.messages.length = 0;
     room.handleMessage(host, { t: 'solitaire', action: 'draw' });
-    // The drawn card lands in the waste, or straight on its foundation when
-    // safe autoplay snatches an ace or two.
+
     expect(room.solitaire?.state.stock).toHaveLength(23);
     expect(room.toPublic().solitaire?.moves).toBe(1);
     expect(guest.messages.some((message) => message.t === 'solitaireMove')).toBe(true);
@@ -530,8 +523,7 @@ describe('room flow', () => {
     expect(undone.stock.length).toBe(stock);
     expect(undone.moves).toBe(0);
     expect(undone.canUndo).toBe(false);
-    // The play is given back through the move wire — the seat that made it
-    // loses the credit, and nobody renews the whole table.
+
     expect(room.solitaire!.stats.get(hostId)).toBe(0);
     expect(guest.messages.some((message) => message.t === 'solitaireMove')).toBe(true);
     expect(guest.messages.some((message) => message.t === 'room')).toBe(false);
@@ -732,7 +724,6 @@ describe('wire traffic', () => {
     const { room, guest } = playingRoom({ game: 'klondike' });
     let table: PublicSolitaire = room.toPublic().solitaire!;
 
-    // Draw the stock dry, applying only the diff each move broadcasts.
     for (let step = 0; step < 60; step += 1) {
       guest.messages.length = 0;
       room.handleMessage(guest, { t: 'solitaire', action: 'draw' });
@@ -749,8 +740,6 @@ describe('wire traffic', () => {
     expect(room.solitaire?.state.stock).toHaveLength(0);
     expect(table.stockCount).toBe(0);
 
-    // Recycle moves the whole waste into the stock; the push order must survive.
-    // The draw that found an empty stock still spent its cooldown slot.
     vi.advanceTimersByTime(40);
     guest.messages.length = 0;
     room.handleMessage(guest, { t: 'solitaire', action: 'recycle' });
@@ -770,7 +759,7 @@ describe('wire traffic', () => {
   it('carries faceDown on solitaire broadcasts so undo re-buries cards', () => {
     const { room, host, guest } = playingRoom({ game: 'klondike' });
     const solitaire = room.solitaire!;
-    // Column 0: a face-down 7♠ under a face-up 6♥; column 4 tops a 7♣.
+
     solitaire.state.tableau = [[6, 18], [], [], [], [45], [], []];
     solitaire.state.faceDown = [1, 0, 0, 0, 0, 0, 0];
     solitaire.state.stock = [];
@@ -780,7 +769,6 @@ describe('wire traffic', () => {
     let table: PublicSolitaire = room.toPublic().solitaire!;
     expect(table.faceDown[0]).toBe(1);
 
-    // Move the 6♥ onto the 7♣: the 7♠ flips face-up and both sides agree.
     room.handleMessage(host, {
       t: 'solitaire',
       action: 'move',
@@ -803,13 +791,12 @@ describe('wire traffic', () => {
 
     vi.advanceTimersByTime(40);
     guest.messages.length = 0;
-    // Undo: the server restores the buried 7♠ (faceDown 1 again)…
+
     room.handleMessage(guest, { t: 'solitaire', action: 'undo' });
     const undo = guest.messages.find((entry) => entry.t === 'solitaireMove');
     expect(undo?.t).toBe('solitaireMove');
     if (undo?.t === 'solitaireMove') {
-      // …while card moves alone can never re-bury a card: the old client
-      // diverged here and rendered the 7♠ face-up forever.
+
       const movesOnly = applySolitaireMoves(table, undo.moves);
       expect(movesOnly.faceDown[0]).toBe(0);
       table = {
@@ -821,7 +808,7 @@ describe('wire traffic', () => {
       };
     }
     expect(room.toPublic().solitaire!.faceDown[0]).toBe(1);
-    // With the faceDown the wire now carries, the client converges exactly.
+
     expect(table).toEqual(room.toPublic().solitaire!);
   });
 
@@ -838,8 +825,6 @@ describe('wire traffic', () => {
     room.handleMessage(guest, { t: 'mahjong', action: 'select', i: free[1] });
     expect(room.toPublic().mahjong?.selections).toHaveLength(2);
 
-    // Force a stuck board: keep only the two picked positions, as a
-    // non-matching pair, so the shuffle is the only way out.
     let x = -1;
     let y = -1;
     outer: for (let a = 0; a < tiles.length; a += 1) {
@@ -910,7 +895,6 @@ describe('wire traffic', () => {
     const { room, host, guest } = playingRoom({ game: 'mahjong', mahjongLayout: 'cozy' });
     const tiles = room.mahjong!.state.tiles;
 
-    // Leave two non-matching tiles, so the table is out of matches.
     let x = -1;
     let y = -1;
     outer: for (let i = 0; i < tiles.length; i += 1) {
@@ -955,5 +939,121 @@ describe('wire traffic', () => {
       true
     );
     expect(room.lastResult).toBeTruthy();
+  });
+});
+
+describe('broadcast transport and meta cooldowns', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-30T04:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function joinAll(...clients: Array<{ id: string; sendText?: (text: string) => void }>) {
+    const room = makeRoom();
+    const host = testClient();
+    room.handleJoin(host, {
+      t: 'join',
+      code: 'K7QP',
+      name: 'Maya',
+      avatar: '🦊',
+      token: 'host-token'
+    });
+    const joined: Record<string, ReturnType<typeof testClient>> = { host };
+    for (const client of clients) {
+      const test = client as TestClient;
+      room.handleJoin(test, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
+      joined[client.id] = test;
+    }
+    return { room, host, joined };
+  }
+
+  it('sends broadcast text once via sendText and objects to plain clients', () => {
+    const texts: string[] = [];
+    const textClient = testClient();
+    textClient.sendText = (text: string) => {
+      texts.push(text);
+    };
+    const plainClient = testClient();
+    const { room, host, joined } = joinAll(textClient, plainClient);
+
+    texts.length = 0;
+    host.messages.length = 0;
+    textClient.messages.length = 0;
+    plainClient.messages.length = 0;
+
+    room.handleMessage(joined.host, { t: 'profile', name: 'Renamed', avatar: '🐈' });
+
+    expect(textClient.messages).toHaveLength(0);
+    expect(texts.length).toBeGreaterThan(0);
+    const parsed = texts.map((text) => JSON.parse(text));
+    expect(parsed.some((message) => message.t === 'room')).toBe(true);
+    const renamed = parsed.find(
+      (message) =>
+        message.t === 'room' &&
+        message.room.players.some((player: { name: string }) => player.name === 'Renamed')
+    );
+    expect(renamed).toBeTruthy();
+
+    const plainRooms = plainClient.messages.filter((message) => message.t === 'room');
+    expect(plainRooms.length).toBeGreaterThan(0);
+    expect(
+      plainRooms.some((message) =>
+        message.t === 'room' &&
+        message.room.players.some((player) => player.name === 'Renamed')
+      )
+    ).toBe(true);
+
+    const roomTexts = texts.filter((text) => JSON.parse(text).t === 'room');
+    expect(new Set(roomTexts).size).toBe(1);
+  });
+
+  it('drops profile messages inside the 250 ms per-player cooldown', () => {
+    const { room, joined } = joinAll(testClient());
+    const guest = joined[Object.keys(joined)[1]];
+    room.handleMessage(guest, { t: 'profile', name: 'First', avatar: '🐈' });
+    expect(
+      room.toPublic().players.find((player) => player.name === 'First')
+    ).toBeTruthy();
+
+    room.handleMessage(guest, { t: 'profile', name: 'Second', avatar: '🐙' });
+    expect(
+      room.toPublic().players.find((player) => player.name === 'Second')
+    ).toBeFalsy();
+
+    vi.advanceTimersByTime(250);
+    room.handleMessage(guest, { t: 'profile', name: 'Third', avatar: '🐙' });
+    expect(
+      room.toPublic().players.find((player) => player.name === 'Third')
+    ).toBeTruthy();
+  });
+
+  it('drops settings messages inside the 250 ms per-player cooldown', () => {
+    const { room, joined } = joinAll(testClient());
+    const host = joined.host;
+    const settings = (game: 'minesweeper' | 'sudoku') => ({
+      t: 'settings' as const,
+      game,
+      preset: 'cozy' as const,
+      lives: 2,
+      maxPlayers: 8,
+      lateJoin: true,
+      sudokuDifficulty: 'medium' as const,
+      klondikeDraw: 1 as const,
+      mahjongLayout: 'turtle' as const
+    });
+
+    room.handleMessage(host, settings('sudoku'));
+    expect(room.toPublic().settings.game).toBe('sudoku');
+
+    room.handleMessage(host, settings('minesweeper'));
+    expect(room.toPublic().settings.game).toBe('sudoku');
+
+    vi.advanceTimersByTime(250);
+    room.handleMessage(host, settings('minesweeper'));
+    expect(room.toPublic().settings.game).toBe('minesweeper');
   });
 });

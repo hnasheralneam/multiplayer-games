@@ -8,12 +8,6 @@ export type SolverStatus = 'idle' | 'checking' | 'solvable' | 'unsolvable' | 'un
 const SOLVE_BUDGET_MS = 5000;
 const SOLVE_DEBOUNCE_MS = 400;
 
-/**
- * Runs the solvability solver in a web worker whenever the shared table
- * changes (identified by round id + move count, the only things that can
- * alter the position). Terminates and respawns the worker when a newer
- * request supersedes a running search.
- */
 export function useSolitaireSolver(
   solitaire: PublicSolitaire | undefined,
   enabled: boolean
@@ -58,8 +52,7 @@ export function useSolitaireSolver(
           verdict === 'solvable' ? 'solvable' : verdict === 'unsolvable' ? 'unsolvable' : 'unsure'
         );
       };
-      // A worker crash (or a throw that escapes its handler) must not leave
-      // the status pill on "Checking…" forever.
+
       worker.onerror = () => {
         if (requestIdRef.current !== requestId) return;
         setStatus('unsure');

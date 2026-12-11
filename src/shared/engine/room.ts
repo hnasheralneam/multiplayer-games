@@ -86,12 +86,13 @@ const RESUME_MS = 2_000;
 const ACTION_COOLDOWN_MS = 55;
 const CURSOR_COOLDOWN_MS = 25;
 const SELECT_COOLDOWN_MS = 35;
+
+const META_COOLDOWN_MS = 250;
 const ROOM_TTL_MS = 24 * 60 * 60_000;
 const RESULTS_RETURN_MS = 12_000;
 const SUDOKU_ACTION_COOLDOWN_MS = 35;
 const SOLITAIRE_HISTORY_LIMIT = 200;
 
-/** A frozen copy of a solitaire table: engine mutators never touch it. */
 function snapshotSolitaire(state: SolitaireState): SolitaireState {
   return {
     variant: state.variant,
@@ -115,14 +116,17 @@ interface Player {
   client: Client | null;
   connected: boolean;
   joinedAt: number;
-  /** Set once telemetry has reported this seat as gone. */
+
   leftAt?: number;
   removeAt?: number;
   lastActionAt: number;
-  /** Flags run on their own faster cooldown, off the shared action window. */
+
   lastFlagAt: number;
   lastCursorAt: number;
   lastSelectAt: number;
+
+  lastProfileAt: number;
+  lastSettingsAt: number;
 }
 
 interface RoundStats {
@@ -153,7 +157,7 @@ interface SolitaireRound {
   state: SolitaireState;
   moves: number;
   stats: Map<string, number>;
-  /** One pre-action snapshot per play, so any seat can give a move back. */
+
   history: Array<{ by: string; state: SolitaireState }>;
 }
 
@@ -212,12 +216,10 @@ export function sanitizeName(raw: string): string {
     .slice(0, 16);
 }
 
-/** Ratio fields (like a Minesweeper share) are stored at three decimals. */
 function ratio(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-/** The per-seat numbers from a finished round, in that game's own units. */
 function resultScores(result: GameResult): TelemetryScore[] {
   switch (result.game) {
     case 'minesweeper':
@@ -253,7 +255,6 @@ function resultScores(result: GameResult): TelemetryScore[] {
   }
 }
 
-/** What made a round interesting, next to the game itself. */
 function roundDetails(settings: RoomSettings): Record<string, string | number> {
   switch (settings.game) {
     case 'sudoku':
@@ -276,10 +277,7 @@ function roundDetails(settings: RoomSettings): Record<string, string | number> {
 
 export class Room {
   readonly code: string;
-  /**
-   * Stable internal id. Room codes get reused once an old room is gone, so
-   * telemetry rows are keyed on this instead of `code`.
-   */
+
   readonly id: string;
   readonly createdAt: number;
   settings: RoomSettings;
@@ -328,7 +326,6 @@ export class Room {
 
   private readonly telemetry: TelemetrySink | undefined;
 
-  /** Telemetry is never allowed to break a game, so the sink swallows errors. */
   private trace(event: TelemetryEvent): void {
     this.telemetry?.emit(event);
   }
@@ -361,11 +358,6 @@ export class Room {
     return Boolean(client.playerId && client.playerId === this.hostId);
   }
 
-  /**
-   * `includeResult` defaults to true for one-shot reads (welcome, HTTP
-   * preview). Routine live broadcasts pass false: the result is sent once
-   * when the round ends, and clients keep it locally after that.
-   */
   toPublic(includeResult = true): PublicRoom {
     const players = this.sortedPlayers().map((player) => ({
       id: player.id,
@@ -456,8 +448,7 @@ export class Room {
       code: this.code,
       status: this.status,
       hostId: this.hostId,
-      // Shallow copies: solo rooms run the engine in-tab, and a client
-      // mutating what it believes is a snapshot must not reach engine state.
+
       settings: { ...this.settings },
       players,
       spectatorCount: this.spectators.size,
@@ -484,11 +475,21 @@ export class Room {
   }
 
   private broadcast(message: ServerMessage, except?: Client): void {
+
+    let text: string | undefined;
+    const deliver = (client: Client): void => {
+      if (typeof client.sendText === 'function') {
+        text ??= JSON.stringify(message);
+        client.sendText(text);
+      } else {
+        client.send(message);
+      }
+    };
     for (const player of this.players.values()) {
-      if (player.client && player.client !== except) player.client.send(message);
+      if (player.client && player.client !== except) deliver(player.client);
     }
     for (const spectator of this.spectators.values()) {
-      if (spectator !== except) spectator.send(message);
+      if (spectator !== except) deliver(spectator);
     }
   }
 
@@ -598,11 +599,6 @@ export class Room {
       return;
     }
 
-    // A join on a client that already holds this room's seat (double submit,
-    // retry logic, or the solo tab's reconnect path) is a re-join of that
-    // seat, not a new player: creating a second one would leave the first
-    // permanently connected (sweep never removes it) and every broadcast
-    // would reach the same socket twice.
     const seated = this.playerFor(client);
     if (seated) {
       client.roomCode = this.code;
@@ -665,7 +661,9 @@ export class Room {
       lastActionAt: 0,
       lastFlagAt: 0,
       lastCursorAt: 0,
-      lastSelectAt: 0
+      lastSelectAt: 0,
+      lastProfileAt: 0,
+      lastSettingsAt: 0
     };
 
     this.players.set(player.id, player);
@@ -681,10 +679,7 @@ export class Room {
       } else if (!this.pendingHostHash) {
         this.hostId = player.id;
       } else {
-        // Recovery for a room whose creator never presented the create token:
-        // without this, hostId stays null forever and nobody can start,
-        // change settings, or close. The first joiner claims the seat — the
-        // tradeoff is that a creator arriving later loses the host claim.
+
         this.hostId = player.id;
         this.pendingHostHash = null;
       }
@@ -807,6 +802,9 @@ export class Room {
       this.error(client, 'settings_locked', 'Names can change between rounds.');
       return;
     }
+    const now = Date.now();
+    if (now - player.lastProfileAt < META_COOLDOWN_MS) return;
+    player.lastProfileAt = now;
     const clean = this.uniqueName(name, player.id);
     player.name = clean;
     if ((AVATARS as readonly string[]).includes(avatar)) player.avatar = avatar as Avatar;
@@ -851,6 +849,13 @@ export class Room {
     if (!preset) {
       this.error(client, 'bad_message', 'That board does not exist.');
       return;
+    }
+
+    const player = this.playerFor(client);
+    if (player) {
+      const now = Date.now();
+      if (now - player.lastSettingsAt < META_COOLDOWN_MS) return;
+      player.lastSettingsAt = now;
     }
     this.settings = {
       game: message.game,
@@ -1102,9 +1107,7 @@ export class Room {
     if (!player || !round) return;
     const now = Date.now();
     if (this.resumeAt && now < this.resumeAt) return;
-    // Flagging keeps its own 10 ms rate and no longer resets (or is gated
-    // by) the shared lastActionAt window that reveal/chord/sudoku/solitaire
-    // and mahjong actions use.
+
     if (now - player.lastFlagAt < 10) return;
     player.lastFlagAt = now;
     if (!Number.isInteger(i) || i < 0 || i >= round.width * round.height) return;
@@ -1206,10 +1209,13 @@ export class Room {
     const hidden = around.filter((index) => !round.revealed.has(index) && !round.flags.has(index));
     if (hidden.length === 0 || n - accounted !== hidden.length) return;
 
+    const flags: Array<{ i: number; on: boolean; by: string }> = [];
     for (const index of hidden) {
       round.flags.set(index, player.id);
-      this.broadcast({ t: 'flag', i: index, on: true, by: player.id });
+      flags.push({ i: index, on: true, by: player.id });
     }
+
+    this.broadcast({ t: 'flags', flags });
     this.touch();
   }
 
@@ -1225,13 +1231,15 @@ export class Room {
     this.countdownTimer = undefined;
 
     const safeTotal = totalSafeCells(round.width, round.height, round.mines);
+
+    const flagCounts = new Map<string, number>();
+    for (const owner of round.flags.values()) {
+      flagCounts.set(owner, (flagCounts.get(owner) ?? 0) + 1);
+    }
     const stats: PlayerStats[] = this.sortedPlayers()
       .map((player) => {
         const stat = round.stats.get(player.id) ?? { cells: 0, minesHit: 0 };
-        let flags = 0;
-        for (const owner of round.flags.values()) {
-          if (owner === player.id) flags += 1;
-        }
+        const flags = flagCounts.get(player.id) ?? 0;
         return {
           playerId: player.id,
           name: player.name,
@@ -1287,10 +1295,9 @@ export class Room {
     if (digit === 0) {
       const existing = sudoku.entries.get(i);
       if (!existing) return;
-      // A correct entry is final: nobody may erase it. Otherwise a player could
-      // wipe someone else's placement and re-enter it to steal the point.
+
       if (!existing.wrong) return;
-      // Decrement stats for the entry being erased, charged to its owner
+
       const stats = sudoku.stats.get(existing.by);
       if (stats) stats.wrong -= 1;
       if (!sudoku.entries.delete(i)) return;
@@ -1301,7 +1308,7 @@ export class Room {
 
     const existing = sudoku.entries.get(i);
     if (existing) {
-      // Correct entries are locked, so only wrong ones can be overwritten
+
       if (!existing.wrong) return;
       const oldStats = sudoku.stats.get(existing.by);
       if (oldStats) oldStats.wrong -= 1;
@@ -1391,9 +1398,7 @@ export class Room {
     if (message.action === 'undo') {
       const entry = solitaire.history.pop();
       if (!entry) return;
-      // Snapshot the table as it stands so the broadcast reverses the undone
-      // play card by card, then hand back the restored pre-action state,
-      // exactly as the undone seat left it.
+
       const before = snapshotSolitaire(solitaire.state);
       solitaire.state = entry.state;
       solitaire.moves = Math.max(0, solitaire.moves - 1);
@@ -1405,14 +1410,12 @@ export class Room {
         totalMoves: solitaire.moves,
         passes: solitaire.state.passes,
         canUndo: solitaire.history.length > 0,
-        // Undo can re-bury a card, which card positions alone cannot express.
+
         faceDown: [...solitaire.state.faceDown]
       });
       return;
     }
 
-    // Snapshot before mutating so the broadcast can carry only the cards
-    // that changed place, not the whole table — and so any seat can undo.
     const state = solitaire.state;
     const snapshot = snapshotSolitaire(state);
 
@@ -1454,8 +1457,7 @@ export class Room {
       totalMoves: solitaire.moves,
       passes: state.passes,
       canUndo: solitaire.history.length > 0,
-      // Forward moves flip cards too; carry the counts so both sides always
-      // agree instead of by coincidence.
+
       faceDown: [...state.faceDown]
     });
   }
@@ -1518,11 +1520,9 @@ export class Room {
 
     const state = mahjong.state;
     if (message.action === 'shuffle') {
-      // The server only allows a shuffle when the table is out of matches.
+
       if (!shuffleRemaining(state, randInt(0, 2 ** 31 - 1))) return;
-      // A shuffle re-labels every tile: a pick that survived would outline a
-      // different tile than the one the player chose, so clear all of them
-      // and tell everyone the selections are gone.
+
       const hadSelections = [...mahjong.selections.keys()];
       mahjong.selections.clear();
       this.touch();
@@ -1536,7 +1536,6 @@ export class Room {
     if (message.a === undefined || message.b === undefined) return;
     if (!playMatch(state, message.a, message.b)) return;
 
-    // A matched tile can no longer be anybody's current pick.
     for (const [playerId, selected] of mahjong.selections) {
       if (state.tiles[selected] < 0) mahjong.selections.delete(playerId);
     }
@@ -1613,10 +1612,6 @@ export class Room {
     this.broadcastRoom(undefined, true);
   }
 
-  /**
-   * Reports the round that just filled `lastResult`. Scores keep whatever
-   * units the game uses; the sink stores them as JSON.
-   */
   private traceRoundEnd(roundId: string, startedAt: number): void {
     const result = this.lastResult;
     if (!result) return;
@@ -1632,15 +1627,16 @@ export class Room {
     });
   }
 
-  /**
-   * A round that never reached a result: the room closed or emptied out while
-   * it was still going. Called before the live round objects are dropped.
-   */
   private traceAbandonedRound(): void {
     if (!this.telemetry || this.status !== 'playing') return;
     const now = Date.now();
     if (this.round) {
       const round = this.round;
+
+      const flagCounts = new Map<string, number>();
+      for (const owner of round.flags.values()) {
+        flagCounts.set(owner, (flagCounts.get(owner) ?? 0) + 1);
+      }
       this.trace({
         t: 'round_ended',
         roomId: this.id,
@@ -1651,8 +1647,7 @@ export class Room {
         result: 'abandoned',
         scores: this.sortedPlayers().map((player) => {
           const stat = round.stats.get(player.id) ?? { cells: 0, minesHit: 0 };
-          let flags = 0;
-          for (const owner of round.flags.values()) if (owner === player.id) flags += 1;
+          const flags = flagCounts.get(player.id) ?? 0;
           return {
             playerId: player.id,
             name: player.name,
@@ -1899,17 +1894,12 @@ export class Room {
     this.onDestroy(this.code);
   }
 
-  /** Reports a seat as gone, at most once. Solo tabs have no sink to tell. */
   private markLeft(player: Player, reason: TelemetryLeaveReason, at = Date.now()): void {
     if (player.leftAt) return;
     player.leftAt = at;
     this.trace({ t: 'player_left', roomId: this.id, playerId: player.id, at, reason });
   }
 
-  /**
-   * A watcher has no held seat, so a dropped connection is them leaving.
-   * Returns false when this client was not watching at all.
-   */
   private markSpectatorLeft(client: Client, reason: TelemetryLeaveReason = 'left'): boolean {
     if (!this.spectators.delete(client.id)) return false;
     this.trace({ t: 'player_left', roomId: this.id, playerId: client.id, at: Date.now(), reason });

@@ -18,7 +18,7 @@ RUN npm ci --omit=dev && npm cache clean --force && mkdir -p /data && chown -R n
 COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 3000
-# Room history lives here; mount it (or set TELEMETRY_DB=off) to keep it.
+
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1

@@ -1,40 +1,9 @@
-/* ==========================================================================
-   Games, together — stylesheet
-   Light-first flat minimal design language.
 
-   Sections:
-     1. Tokens (light default, dark override)
-     2. Reset & base
-     3. Type bits (eyebrow, headings, pills)
-     4. Buttons
-     5. Inputs
-     6. Avatars
-     7. Logo
-     8. Overlays (modal, toast, spinner)
-     9. Bits (hearts, qr, confetti)
-    10. Site shell, home
-    11. Join page
-    12. Center screens
-    13. Room chrome
-    14. Lobby
-    15. Invite
-    16. Games shared (hud, strip, stage, controls)
-    17. Minesweeper board
-    18. Sudoku
-    19. Solitaire
-    20. Countdown
-    22. Results
-    23. Settings & profile
-    24. Keyframes
-    25. Responsive
-   ========================================================================== */
 
-/* --------------------------------------------------------------------------
-   1. Tokens
-   -------------------------------------------------------------------------- */
+
 
 :root {
-  /* neutrals */
+  
   --bg: #f7f6f3;
   --surface: #ffffff;
   --surface-2: #f0efea;
@@ -44,34 +13,34 @@
   --text-muted: #5f5d55;
   --text-faint: #93918a;
 
-  /* accent (amber) — selection & game state only */
+  
   --accent: #b45309;
   --accent-soft: #faeed8;
   --accent-line: #ecd2a3;
 
-  /* semantic */
+  
   --success: #157a4e;
   --success-soft: #e0f3ea;
   --danger: #c2321f;
   --danger-soft: #fbe7e3;
 
-  /* high-contrast primary action */
+  
   --primary-bg: #1c1c19;
   --primary-text: #ffffff;
 
-  /* elevation */
+  
   --shadow-raised: 0 24px 48px -16px rgba(28, 28, 25, 0.22);
 
-  /* radii */
+  
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
 
-  /* type */
+  
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  /* minesweeper */
+  
   --board-bg: var(--surface);
   --tile-hidden: #e9e6db;
   --tile-hidden-border: #d2cfc2;
@@ -86,13 +55,13 @@
   --n7: #374151;
   --n8: #71717a;
 
-  /* sudoku */
+  
   --grid-line: #e4e2da;
   --grid-strong: #b6b3a7;
   --cell-given-bg: #f0efea;
   --cell-entry: #1d5f8f;
 
-  /* solitaire */
+  
   --card-face: #ffffff;
   --card-border: #d6d3c8;
   --card-ink: #1c1c19;
@@ -101,7 +70,7 @@
   --slot-border: #c9c6bb;
   --slot-well: #f0efea;
 
-  /* mahjongg */
+  
   --mj-face: #ffffff;
   --mj-face-2: #f6f5f0;
   --mj-border: #d6d3c8;
@@ -187,9 +156,7 @@
   --mj-white: #1d5f8f;
 }
 
-/* --------------------------------------------------------------------------
-   2. Reset & base
-   -------------------------------------------------------------------------- */
+
 
 *,
 *::before,
@@ -271,9 +238,7 @@ body.modal-open {
   overflow: hidden;
 }
 
-/* --------------------------------------------------------------------------
-   3. Type bits
-   -------------------------------------------------------------------------- */
+
 
 .eyebrow {
   display: inline-flex;
@@ -348,9 +313,7 @@ body.modal-open {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
 
-/* --------------------------------------------------------------------------
-   4. Buttons
-   -------------------------------------------------------------------------- */
+
 
 .button {
   display: inline-flex;
@@ -474,9 +437,7 @@ body.modal-open {
   text-underline-offset: 3px;
 }
 
-/* --------------------------------------------------------------------------
-   5. Inputs
-   -------------------------------------------------------------------------- */
+
 
 .text-input {
   width: 100%;
@@ -555,9 +516,7 @@ body.modal-open {
   font-size: 12.5px;
 }
 
-/* --------------------------------------------------------------------------
-   6. Avatars
-   -------------------------------------------------------------------------- */
+
 
 .avatar {
   position: relative;
@@ -613,9 +572,7 @@ body.modal-open {
   background: var(--accent-soft);
 }
 
-/* --------------------------------------------------------------------------
-   7. Logo
-   -------------------------------------------------------------------------- */
+
 
 .logo {
   display: inline-flex;
@@ -664,9 +621,7 @@ body.modal-open {
   font-size: 14px;
 }
 
-/* --------------------------------------------------------------------------
-   8. Overlays
-   -------------------------------------------------------------------------- */
+
 
 .modal-backdrop {
   position: fixed;
@@ -744,9 +699,7 @@ body.modal-open {
   animation: spin 0.7s linear infinite;
 }
 
-/* --------------------------------------------------------------------------
-   9. Bits
-   -------------------------------------------------------------------------- */
+
 
 .hearts {
   display: inline-flex;
@@ -813,9 +766,7 @@ body.modal-open {
   animation: confetti-fall linear forwards;
 }
 
-/* --------------------------------------------------------------------------
-   10. Site shell, home
-   -------------------------------------------------------------------------- */
+
 
 .site {
   min-height: 100dvh;
@@ -1074,9 +1025,7 @@ body.modal-open {
   color: var(--accent);
 }
 
-/* --------------------------------------------------------------------------
-   11. Join page
-   -------------------------------------------------------------------------- */
+
 
 .join-page {
   flex: 1;
@@ -1190,9 +1139,7 @@ body.modal-open {
   white-space: nowrap;
 }
 
-/* --------------------------------------------------------------------------
-   12. Center screens
-   -------------------------------------------------------------------------- */
+
 
 .center-page {
   min-height: 100dvh;
@@ -1260,9 +1207,7 @@ body.modal-open {
   text-underline-offset: 3px;
 }
 
-/* --------------------------------------------------------------------------
-   13. Room chrome
-   -------------------------------------------------------------------------- */
+
 
 .room-page {
   min-height: 100dvh;
@@ -1365,8 +1310,7 @@ body.modal-open {
   flex-shrink: 0;
 }
 
-/*.room-bar-player::before/::after — custom tooltip; the caret and the
-  pill share the inverted token colors so they read as one bubble. */
+
 .room-bar-player::before,
 .room-bar-player::after {
   position: absolute;
@@ -1545,7 +1489,7 @@ body.modal-open {
   padding: 24px 20px 48px;
 }
 
-/* full-sheet views (results, countdown) center in the space below the bar */
+
 .room-main-center {
   display: grid;
   align-content: safe center;
@@ -1556,9 +1500,7 @@ body.modal-open {
   max-width: none;
 }
 
-/* --------------------------------------------------------------------------
-   14. Lobby
-   -------------------------------------------------------------------------- */
+
 
 .lobby {
   display: flex;
@@ -1609,13 +1551,13 @@ body.modal-open {
   white-space: nowrap;
 }
 
-/* mobile section tabs */
+
 
 .lobby-tabs {
   display: none;
 }
 
-/* game switcher */
+
 
 .game-switcher {
   display: flex;
@@ -1661,13 +1603,13 @@ body.modal-open {
   background: var(--accent-soft);
 }
 
-/* the duplicate switcher rendered inside the game pane shows on mobile only */
+
 
 .lobby-switcher-pane {
   display: none;
 }
 
-/* columns */
+
 
 .lobby-columns {
   display: grid;
@@ -1717,7 +1659,7 @@ body.modal-open {
   color: var(--text-muted);
 }
 
-/* players */
+
 
 .player-grid {
   display: grid;
@@ -1797,7 +1739,7 @@ body.modal-open {
   font-weight: 600;
 }
 
-/* start panel */
+
 
 .start-panel h2 {
   font-size: 18px;
@@ -1940,15 +1882,13 @@ body.modal-open {
   animation: slide 1.6s ease-in-out infinite;
 }
 
-/* mobile start bar */
+
 
 .mobile-start-bar {
   display: none;
 }
 
-/* --------------------------------------------------------------------------
-   15. Invite
-   -------------------------------------------------------------------------- */
+
 
 .invite-panel {
   display: flex;
@@ -2072,7 +2012,7 @@ body.modal-open {
   color: var(--text);
 }
 
-/* projected join screen */
+
 
 .join-screen {
   position: fixed;
@@ -2143,9 +2083,7 @@ body.modal-open {
   padding: 4px 10px;
 }
 
-/* --------------------------------------------------------------------------
-   16. Games shared
-   -------------------------------------------------------------------------- */
+
 
 .game,
 .sudoku-game,
@@ -2168,7 +2106,7 @@ body.modal-open {
   max-width: none;
 }
 
-/* the game HUD slots into the room top bar (see GameHud.tsx) */
+
 @media (max-width: 720px) {
   .room-bar-hud,
   .room-bar-side {
@@ -2347,7 +2285,7 @@ body.modal-open {
   white-space: nowrap;
 }
 
-/* stage & overlays */
+
 
 .board-stage,
 .sudoku-stage,
@@ -2469,7 +2407,7 @@ body.modal-open {
   color: var(--danger);
 }
 
-/* controls */
+
 
 .game-controls {
   display: flex;
@@ -2524,9 +2462,7 @@ body.modal-open {
   white-space: nowrap;
 }
 
-/* --------------------------------------------------------------------------
-   17. Minesweeper board
-   -------------------------------------------------------------------------- */
+
 
 .board-frame {
   position: relative;
@@ -2698,7 +2634,7 @@ body.modal-open {
   pointer-events: none;
 }
 
-/* remote cursors */
+
 
 .presence-layer {
   position: absolute;
@@ -2708,10 +2644,13 @@ body.modal-open {
 }
 
 .remote-cursor {
+  
   position: absolute;
+  inset: 0;
   color: var(--c, var(--accent));
-  transition: left 0.12s linear, top 0.12s linear;
-  will-change: left, top;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.12s linear;
+  will-change: transform;
 }
 
 .remote-cursor-arrow {
@@ -2734,9 +2673,7 @@ body.modal-open {
   white-space: nowrap;
 }
 
-/* --------------------------------------------------------------------------
-   18. Sudoku
-   -------------------------------------------------------------------------- */
+
 
 .sudoku-layout {
   display: grid;
@@ -2843,7 +2780,7 @@ body.modal-open {
   border-radius: 50%;
 }
 
-/* Correct entries cannot be erased or overwritten; mark them as settled. */
+
 .sudoku-locked .sudoku-owner {
   box-shadow: 0 0 0 1px var(--board-bg), 0 0 0 2.5px var(--success);
 }
@@ -3016,9 +2953,7 @@ body.modal-open {
   background: var(--danger);
 }
 
-/* --------------------------------------------------------------------------
-   19. Solitaire
-   -------------------------------------------------------------------------- */
+
 
 .solitaire-layout {
   display: grid;
@@ -3034,24 +2969,11 @@ body.modal-open {
   border-radius: var(--radius-lg);
   background: var(--surface);
   overflow-x: auto;
-  /* lets the board derive --card-w from the real available width
-     (container query units size against this element's content box) */
+  
   container-type: inline-size;
 }
 
-/*
- * One uniform scale: the board is a fixed-ratio design measured in card
- * widths. The card size is derived from the actual container width, so the
- * table always fills the stage (and nothing is stretched or letterboxed):
- *   klondike: 7 columns + 6 gaps of 0.12w = 7.72w
- *   freecell: 8 columns + 7 gaps of 0.12w = 8.84w
- * SolitaireGame sets --card-size once per round: the size at which the dealt
- * table (tallest column 7 cards, fanned at 0.5w — a 6.04w tall board) fits
- * the visible screen, and sticks with it while cards move. Columns that run
- * deeper compress their own fan (--fan, see .solitaire-card-wrap) instead of
- * pushing the whole table smaller. The vw and cqw declarations here are the
- * fallback for the first frame and for browsers without container units.
- */
+
 .solitaire-board {
   --card-w: clamp(38px, 6.5vw, 100px);
   --card-w: var(--card-size, max(38px, calc(100cqw / 7.72)));
@@ -3148,7 +3070,7 @@ body.modal-open {
   background: var(--slot-well);
 }
 
-/* Recycle icon rides the same scale as the cards it sits among */
+
 .solitaire-slot-label svg {
   width: calc(var(--card-w) * 0.19);
   height: calc(var(--card-w) * 0.19);
@@ -3309,7 +3231,7 @@ body.modal-open {
 }
 
 .solitaire-card-back {
-  /* the stock-count bubble hangs outside the card, so don't clip it */
+  
   overflow: visible;
   border-color: color-mix(in srgb, var(--card-back) 60%, var(--card-border));
   cursor: default;
@@ -3399,9 +3321,7 @@ body.modal-open {
   font-weight: 700;
 }
 
-/* --------------------------------------------------------------------------
-   20. Mahjongg
-   -------------------------------------------------------------------------- */
+
 
 .mahjong-layout {
   display: grid;
@@ -3424,10 +3344,7 @@ body.modal-open {
 
 .mahjong-board {
   position: relative;
-  /* Each tile carries a big z-index (layer * 1000) so upper stacks sit above
-     lower ones. Without its own stacking context those numbers escape into
-     the page one and punch through everything above the board — the stage's
-     overlays first, then the modals at z-index 80. */
+  
   isolation: isolate;
   width: 100%;
   min-width: 420px;
@@ -3455,7 +3372,7 @@ body.modal-open {
   transition: transform 120ms ease;
 }
 
-/* the ivory side of the block, hanging below the face */
+
 .mj-tile::after {
   content: '';
   position: absolute;
@@ -3479,10 +3396,7 @@ body.modal-open {
   transform: translateY(0);
 }
 
-/* Higher stacks sit closer to the eye: a slightly larger block, a tighter
-   contact shadow right under it, and a longer, softer cast shadow falling
-   onto the layers below. The scale is its own property so hover lift and
-   the shake animation still compose with it. */
+
 .mj-tile-l1 {
   scale: 1.012;
   filter: drop-shadow(0 3px 2px rgba(28, 28, 25, 0.2)) drop-shadow(0 8px 7px rgba(28, 28, 25, 0.16));
@@ -3517,7 +3431,7 @@ body.modal-open {
   pointer-events: none;
 }
 
-/* Thick per-player selection frame, drawn on the tile face itself. */
+
 .mj-tile-select-outline {
   position: absolute;
   border: 4px solid;
@@ -3611,12 +3525,7 @@ body.modal-open {
   font-size: 1.55em;
 }
 
-/* The pip faces scale with the tile (they are percentage grids with 10 %
-   padding), so the CJK glyphs should claim the same share of the face. The
-   board is a size container and one tile is 100cqw / --mj-cols wide: a base
-   em at 40 % of that puts the stacked character-suit pair at ~80 % of the
-   tile height (like the pip grids fill their box), and the single-character
-   faces at ~60 % of the width. Overrides sit after the em rules they raise. */
+
 @supports (font-size: 1cqw) {
   .mj-face {
     font-size: min(calc(100cqw / var(--mj-cols) * 0.4), 40px);
@@ -3743,9 +3652,7 @@ body.modal-open {
   font-weight: 700;
 }
 
-/* --------------------------------------------------------------------------
-   21. Countdown
-   -------------------------------------------------------------------------- */
+
 
 .countdown {
   display: flex;
@@ -3755,7 +3662,7 @@ body.modal-open {
 
 .countdown-stage {
   position: relative;
-  /* fit the ghost table inside the viewport: bar + paddings + a margin */
+  
   width: min(100%, 680px, calc((100dvh - 210px) * var(--cols) / var(--rows)));
 }
 
@@ -3877,9 +3784,7 @@ body.modal-open {
   color: var(--danger);
 }
 
-/* --------------------------------------------------------------------------
-   22. Results
-   -------------------------------------------------------------------------- */
+
 
 .results {
   display: flex;
@@ -4145,9 +4050,7 @@ body.modal-open {
   width: min(100%, 820px);
 }
 
-/* --------------------------------------------------------------------------
-   23. Settings & profile
-   -------------------------------------------------------------------------- */
+
 
 .settings-body {
   display: flex;
@@ -4387,9 +4290,7 @@ body.modal-open {
   margin-bottom: 16px;
 }
 
-/* --------------------------------------------------------------------------
-   24. Keyframes
-   -------------------------------------------------------------------------- */
+
 
 @keyframes mj-shake {
   0%,
@@ -4548,9 +4449,7 @@ body.modal-open {
   }
 }
 
-/* --------------------------------------------------------------------------
-   25. Responsive
-   -------------------------------------------------------------------------- */
+
 
 @media (max-width: 960px) {
   .hero {
@@ -4632,7 +4531,7 @@ body.modal-open {
     gap: 10px;
   }
 
-  /* section tabs: one pane at a time */
+  
   .lobby-tabs {
     display: flex;
     border: 1px solid var(--line-strong);

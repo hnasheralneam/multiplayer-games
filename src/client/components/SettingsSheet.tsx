@@ -43,9 +43,6 @@ export function SettingsSheet({
   const [klondikeDraw, setKlondikeDraw] = useState<KlondikeDraw>(settings.klondikeDraw);
   const [mahjongLayout, setMahjongLayout] = useState<MahjongLayout>(settings.mahjongLayout);
 
-  // room.settings is a fresh object on every room message; resetting the
-  // drafts on each identity change would wipe unsaved edits mid-session.
-  // Reset only on the open false→true transition instead.
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open && !wasOpen.current) {

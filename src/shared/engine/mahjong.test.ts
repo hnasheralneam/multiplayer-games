@@ -40,10 +40,6 @@ function groupsMatchMultiset(layout: (typeof LAYOUTS)[number], tiles: number[]):
   return remaining.size === 0;
 }
 
-/**
- * Replays a clearing order through the real game rules. A legal replay proves
- * the board is solvable under the shared freeness rules.
- */
 function replayClears(state: MahjongState, order: Array<[number, number]> | null): boolean {
   if (!order) return false;
   for (const [a, b] of order) {
@@ -114,7 +110,6 @@ describe('mahjong moves', () => {
     expect(playMatch(state, -1, anyFree)).toBe(false);
     expect(playMatch(state, 9999, anyFree)).toBe(false);
 
-    // Two free tiles from different groups do not match.
     const free = state.tiles
       .map((tile, index) => ({ tile, index }))
       .filter(({ tile, index }) => tile >= 0 && isTileFree('pyramid', state.tiles, index));
@@ -162,11 +157,6 @@ describe('mahjong shuffle', () => {
     expect(state.shuffles).toBe(0);
   });
 
-  /**
-   * A legal stuck board: four tiles of two groups in one row. The two outer
-   * tiles are free but from different groups; the inner two are blocked on
-   * both sides. Group counts stay even, so play could reach this state.
-   */
   function stuckRow(seed: number): MahjongState {
     const state = dealMahjong('cozy', seed);
     const groups = mahjongTileGroups('cozy');

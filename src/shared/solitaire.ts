@@ -185,12 +185,6 @@ function foundationRank(state: SolitaireState, suitIndex: number): number {
   return top === null ? 0 : cardRank(top);
 }
 
-/**
- * Standard "safe autoplay" rule: aces and twos always fly up; a higher card
- * only when both opposite-color foundations have reached rank r-1 (so no
- * opposite-color r-1 card can still need it as a landing spot) and the other
- * same-color foundation has reached rank r-2.
- */
 export function isSafeAutoMove(state: SolitaireState, card: number): boolean {
   if (!canAutoMove(state, card)) return false;
   const rank = cardRank(card);
@@ -206,10 +200,6 @@ export function isSafeAutoMove(state: SolitaireState, card: number): boolean {
   return true;
 }
 
-/**
- * Play every safe card to its foundation, repeating until nothing moves.
- * Returns true when at least one card was played.
- */
 export function autoPlaySafe(state: SolitaireState): boolean {
   let moved = false;
   let swept = true;
@@ -264,7 +254,6 @@ export function foundationTotal(state: SolitaireState): number {
   return state.foundations.reduce((total, pile) => total + pile.length, 0);
 }
 
-/** Where every card sits, keyed by card id. */
 export function cardLocations(state: SolitaireState): Map<number, SolitaireCardLocation> {
   const locations = new Map<number, SolitaireCardLocation>();
   state.stock.forEach((card, position) => locations.set(card, { zone: 'stock', index: 0, position }));
@@ -289,11 +278,6 @@ const ZONE_ORDER: Record<SolitaireCardLocation['zone'], number> = {
   freecell: 4
 };
 
-/**
- * Cards that changed place between two states, one entry per card. Moves are
- * ordered by where the card landed (zone, pile, position), which is exactly
- * the order the cards were pushed, so a client can replay them.
- */
 export function diffSolitaire(before: SolitaireState, after: SolitaireState): SolitaireCardMove[] {
   const beforeMap = cardLocations(before);
   const afterMap = cardLocations(after);
@@ -313,11 +297,6 @@ export function diffSolitaire(before: SolitaireState, after: SolitaireState): So
   return moves;
 }
 
-/**
- * Replays a `solitaireMove` message onto a public table. Cards leave their
- * old piles first, then land in their new piles in push order, which mirrors
- * how the server mutated the state.
- */
 export function applySolitaireMoves(
   state: PublicSolitaire,
   moves: SolitaireCardMove[]

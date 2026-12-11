@@ -2,26 +2,18 @@ import type { ErrorCode, ServerMessage } from '../../shared/types';
 import { removeCursor, retainCursors, setCursor, syncCursorPlayers } from './cursors';
 import type { RoomAction } from './roomReducer';
 
-/**
- * Everything a transport (WebSocket or in-tab) must provide so the shared
- * server-message logic can run. `code` is the room this handler belongs to.
- */
 export interface MessageContext {
   dispatch: (action: RoomAction) => void;
   schedule: (fn: () => void, ms: number) => void;
   toast: (message: string) => void;
   saveToken: (token: string) => void;
   isJoined: () => boolean;
-  /** The room ended for good (closed, kicked, replaced). Tear the transport down. */
+
   onFatal: () => void;
-  /** Called on a successful welcome; the socket transport resets its backoff. */
+
   onWelcome?: () => void;
 }
 
-/**
- * Applies one ServerMessage to room state. Shared by the socket transport and
- * the local engine, so both speak the exact same protocol.
- */
 export function createMessageHandler(ctx: MessageContext): (message: ServerMessage) => void {
   let recentSeq = 0;
   let staleSeq = 0;
@@ -61,6 +53,12 @@ export function createMessageHandler(ctx: MessageContext): (message: ServerMessa
       }
       case 'flag':
         ctx.dispatch({ type: 'flag', i: message.i, on: message.on, by: message.by });
+        break;
+      case 'flags':
+        ctx.dispatch({
+          type: 'flags',
+          flags: message.flags.map((flag) => ({ i: flag.i, on: flag.on, by: flag.by }))
+        });
         break;
       case 'life':
         ctx.dispatch({ type: 'life', lives: message.lives, by: message.by, i: message.i });

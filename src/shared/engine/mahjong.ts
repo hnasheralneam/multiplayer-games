@@ -11,7 +11,7 @@ import { mulberry32 } from './board';
 
 export interface MahjongState {
   layout: MahjongLayout;
-  /** One entry per layout position: tile type id, or -1 once removed. */
+
   tiles: number[];
   moves: number;
   shuffles: number;
@@ -37,12 +37,6 @@ function groupIds(ids: number[]): number[][] {
   return [...groups.values()];
 }
 
-/**
- * Simulates pair removals over the occupied positions of a layout, recording
- * the order. Freeness depends only on which positions are occupied, so this
- * always terminates: the topmost, leftmost remaining tile always has an open
- * side and nothing above it. Forward play can clear the board in this order.
- */
 function removalOrder(
   layout: MahjongLayout,
   slots: number[],
@@ -72,10 +66,6 @@ function removalOrder(
   return order;
 }
 
-/**
- * Splits tile ids into matching pairs (two ids from the same group each).
- * Groups always hold an even number of ids because play removes pairs.
- */
 function tilePairs(layout: MahjongLayout, ids?: number[]): number[][] {
   const groups = ids ? groupIds(ids) : mahjongTileGroups(layout);
   const chunks: number[][] = [];
@@ -106,12 +96,10 @@ function randomDeal(layout: MahjongLayout, random: () => number): number[] {
   return shuffled(mahjongTileGroups(layout).flat(), random);
 }
 
-/** Deals a guaranteed-solvable board (random deal as a last-resort fallback). */
 export function dealMahjong(layout: MahjongLayout, seed: number): MahjongState {
   return dealMahjongTraced(layout, seed).state;
 }
 
-/** Same as dealMahjong but also returns the clearing order (for tests). */
 export function dealMahjongTraced(
   layout: MahjongLayout,
   seed: number
@@ -147,12 +135,10 @@ export function playMatch(state: MahjongState, a: number, b: number): boolean {
   return true;
 }
 
-/** Only offered when no matching free pair is left; re-deals the remaining tiles. */
 export function shuffleRemaining(state: MahjongState, seed: number): boolean {
   return shuffleRemainingTraced(state, seed).ok;
 }
 
-/** Same as shuffleRemaining but also returns the clearing order (for tests). */
 export function shuffleRemainingTraced(
   state: MahjongState,
   seed: number

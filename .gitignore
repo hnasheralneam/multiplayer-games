@@ -7,3 +7,4 @@ data
 .chrome*
 shot-*.png
 .shots/
+.neo-shots/

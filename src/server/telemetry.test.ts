@@ -178,7 +178,6 @@ describe('sqlite telemetry', () => {
     room.handleJoin(host, { t: 'join', code: 'K7QP', name: 'Maya', avatar: '🦊', token: 'host-token' });
     room.handleJoin(guest, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
 
-    // Both seats are taken, so the third connection watches.
     vi.advanceTimersByTime(5);
     const third = testClient();
     room.handleJoin(third, { t: 'join', code: 'K7QP', name: 'Ann', avatar: '🐙', spectate: true });

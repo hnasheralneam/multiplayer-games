@@ -57,8 +57,7 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
   const joinScreenRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!showJoinScreen) return;
-    // Mirror Modal: initial focus, a Tab trap, and focus restore on close —
-    // the portal is a dialog, but without these keyboard users were stuck.
+
     const previous = document.activeElement as HTMLElement | null;
     const focusables = () =>
       Array.from(

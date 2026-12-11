@@ -75,10 +75,6 @@ export interface RevealState {
   flags: Map<number, string>;
 }
 
-/**
- * A mine that was already uncovered by accident counts the same as a flagged
- * one: it satisfies part of a number, so chords can clear the rest.
- */
 export function mineAccounted(
   i: number,
   revealed: Map<number, number>,

@@ -318,7 +318,7 @@ export interface PublicSolitaire {
   freeCells: Array<number | null>;
   passes: number;
   moves: number;
-  /** The room's shared history still has a table to give back. */
+
   canUndo: boolean;
 }
 
@@ -352,11 +352,11 @@ export interface PublicMahjong {
   startedAt: number;
   endedAt?: number;
   layout: MahjongLayout;
-  /** One entry per layout position: tile type id, or -1 once removed. */
+
   tiles: number[];
   moves: number;
   shuffles: number;
-  /** Tiles each player currently has picked, shown as colored outlines. */
+
   selections: PublicMahjongSelection[];
 }
 
@@ -471,7 +471,6 @@ export interface ChordMessage {
   i: number;
 }
 
-/** Right-click on a number: flag every hidden neighbor when they must all be mines. */
 export interface FlagChordMessage {
   t: 'flagChord';
   i: number;
@@ -507,10 +506,10 @@ export interface SolitaireMessage {
 export interface MahjongMessage {
   t: 'mahjong';
   action: 'match' | 'shuffle' | 'select';
-  /** Position indexes into the layout's tile list. */
+
   a?: number;
   b?: number;
-  /** Selected tile position; null clears this player's selection. */
+
   i?: number | null;
 }
 
@@ -563,6 +562,11 @@ export interface FlagMessageOut {
   by: string;
 }
 
+export interface FlagsMessage {
+  t: 'flags';
+  flags: Array<{ i: number; on: boolean; by: string }>;
+}
+
 export interface LifeMessage {
   t: 'life';
   lives: number;
@@ -575,10 +579,6 @@ export interface StaleMessage {
   i: number;
 }
 
-/**
- * Presence only: the client already knows each player's name, color, and
- * avatar from the room state, so the wire carries just the id and position.
- */
 export interface CursorMessageOut {
   t: 'cursor';
   id: string;
@@ -587,7 +587,6 @@ export interface CursorMessageOut {
   leave?: boolean;
 }
 
-/** Where a card sits in a solitaire table; `position` is the index within the pile. */
 export interface SolitaireCardLocation {
   zone: 'stock' | 'waste' | 'tableau' | 'foundation' | 'freecell';
   index: number;
@@ -600,23 +599,14 @@ export interface SolitaireCardMove {
   to: SolitaireCardLocation;
 }
 
-/**
- * Incremental solitaire sync: the cards that changed place since the last
- * state, in the order they landed in their new piles.
- */
 export interface SolitaireMoveMessage {
   t: 'solitaireMove';
   moves: SolitaireCardMove[];
   totalMoves: number;
   passes: number;
-  /** The shared history still holds a table to give back. */
+
   canUndo: boolean;
-  /**
-   * Current face-down count per tableau column. Card positions alone cannot
-   * express a card being re-buried (undo restores face-down cards), so the
-   * server carries the array on every solitaire broadcast and clients apply
-   * it whenever it is present.
-   */
+
   faceDown?: number[];
 }
 
@@ -662,6 +652,7 @@ export type ServerMessage =
   | RoomMessage
   | CellsMessage
   | FlagMessageOut
+  | FlagsMessage
   | LifeMessage
   | StaleMessage
   | CursorMessageOut

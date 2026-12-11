@@ -7,7 +7,6 @@ import {
   type ReactNode
 } from 'react';
 import { createPortal } from 'react-dom';
-import QRCode from 'qrcode';
 import type { Avatar as AvatarType } from '../../shared/types';
 import { IconMine, IconMoon, IconSun } from './icons';
 import { Link } from '../lib/router';
@@ -92,9 +91,7 @@ export function Modal({
   className?: string;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  // Callers pass inline onClose arrows, and RoomPage re-renders on every
-  // room message. Keeping the latest handler in a ref and depending only on
-  // `open` stops the effect (and its focus bounce) on every re-render.
+
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -192,18 +189,23 @@ export function QRCodeImage({
     let cancelled = false;
     setSrc(null);
     setFailed(false);
-    QRCode.toDataURL(text, {
-      width: size * 2,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#0b0e13ff', light: '#ffffffff' }
-    })
-      .then((data) => {
+
+    void (async () => {
+      try {
+        const mod = await import('qrcode');
+
+        const qrcode = (mod as unknown as { default?: typeof mod }).default ?? mod;
+        const data = await qrcode.toDataURL(text, {
+          width: size * 2,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#0b0e13ff', light: '#ffffffff' }
+        });
         if (!cancelled) setSrc(data);
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setFailed(true);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };

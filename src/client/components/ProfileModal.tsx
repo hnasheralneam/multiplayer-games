@@ -19,8 +19,6 @@ export function ProfileModal({
   const [avatar, setAvatar] = useState<Avatar>(profile.avatar);
   const [error, setError] = useState<string | null>(null);
 
-  // profile is a fresh object on every room message; reset the draft only on
-  // the open false→true transition so typing is never interrupted.
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open && !wasOpen.current) {

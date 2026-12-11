@@ -3,11 +3,6 @@ import { createPortal } from 'react-dom';
 import { formatClock } from '../lib/format';
 import { IconClock } from './icons';
 
-/**
- * The top bar in RoomChrome owns a centered slot (game stats) and a right
- * slot (end game); every game renders its HUD through <GameHud>, which
- * portals into those slots and so becomes part of the one top bar.
- */
 export interface HudSlots {
   center: HTMLElement | null;
   side: HTMLElement | null;

@@ -28,12 +28,14 @@ interface CursorPlayerInfo {
 }
 
 let tracked = new Map<string, TrackedCursor>();
-// Player identity comes from room state, not from cursor messages, so the
-// wire only ever carries id + position.
+
 let playerInfo = new Map<string, CursorPlayerInfo>();
 let snapshot: RemoteCursor[] = [];
 const listeners = new Set<() => void>();
 let pruneTimer: ReturnType<typeof setInterval> | null = null;
+
+let emitFrame: number | null = null;
+let emitTimeout: ReturnType<typeof setTimeout> | null = null;
 
 function emit(): void {
   snapshot = [...tracked.values()]
@@ -46,7 +48,22 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-/** Feed the latest player list so cursors can be labelled without the wire carrying names. */
+function scheduleEmit(): void {
+  if (emitFrame !== null || emitTimeout !== null) return;
+  if (typeof requestAnimationFrame === 'function') {
+    emitFrame = requestAnimationFrame(() => {
+      emitFrame = null;
+      emit();
+    });
+  } else {
+
+    emitTimeout = setTimeout(() => {
+      emitTimeout = null;
+      emit();
+    }, 0);
+  }
+}
+
 export function syncCursorPlayers(
   players: Array<{ id: string; name: string; color: string; avatar: Avatar }>
 ): void {
@@ -56,7 +73,7 @@ export function syncCursorPlayers(
       { name: player.name, color: player.color, avatar: player.avatar }
     ])
   );
-  if (tracked.size > 0) emit();
+  if (tracked.size > 0) scheduleEmit();
 }
 
 function ensurePruner(): void {
@@ -70,7 +87,7 @@ function ensurePruner(): void {
         changed = true;
       }
     }
-    if (changed) emit();
+    if (changed) scheduleEmit();
     if (tracked.size === 0 && pruneTimer) {
       clearInterval(pruneTimer);
       pruneTimer = null;
@@ -87,11 +104,11 @@ export function setCursor(cursor: { id: string; x: number; y: number }): void {
   }
   tracked.set(cursor.id, { ...cursor, seen });
   ensurePruner();
-  emit();
+  scheduleEmit();
 }
 
 export function removeCursor(id: string): void {
-  if (tracked.delete(id)) emit();
+  if (tracked.delete(id)) scheduleEmit();
 }
 
 export function retainCursors(ids: Iterable<string>): void {
@@ -103,7 +120,7 @@ export function retainCursors(ids: Iterable<string>): void {
       changed = true;
     }
   }
-  if (changed) emit();
+  if (changed) scheduleEmit();
 }
 
 export function clearCursors(): void {
@@ -112,6 +129,15 @@ export function clearCursors(): void {
   if (pruneTimer) {
     clearInterval(pruneTimer);
     pruneTimer = null;
+  }
+
+  if (emitFrame !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(emitFrame);
+  }
+  emitFrame = null;
+  if (emitTimeout) {
+    clearTimeout(emitTimeout);
+    emitTimeout = null;
   }
   if (snapshot.length > 0) emit();
 }
@@ -130,11 +156,6 @@ export interface CursorHandlers {
   onPointerLeave: () => void;
 }
 
-/**
- * Normalize pointer positions against the element the handlers are attached to.
- * That element must be the same one the presence layer covers, otherwise remote
- * cursors drift by the layout around the board (padding, hints, centering).
- */
 export function useCursorEmitter(
   onCursor: ((x: number, y: number) => void) | undefined,
   disabled = false
@@ -149,8 +170,7 @@ export function useCursorEmitter(
     const rect = event.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-    // Quantize to a coarse grid so a drifting cursor only emits when it
-    // crosses a cell-sized step, not on every pixel of movement.
+
     const qx = Math.round(x * 32) / 32;
     const qy = Math.round(y * 32) / 32;
     const cell = `${qx}:${qy}`;

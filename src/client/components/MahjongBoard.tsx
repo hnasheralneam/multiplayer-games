@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   MAHJONG_LAYOUTS,
   freeTileIndices,
@@ -16,7 +16,6 @@ import { useCursorEmitter } from '../lib/cursors';
 import { classNames } from '../lib/format';
 import { PresenceLayer } from './PresenceLayer';
 
-/** Vertical rise per layer, in cells (a tile is 2 cells tall). */
 const LIFT = 0.5;
 
 interface Props {
@@ -53,7 +52,7 @@ function TileFace({ type }: { type: number }) {
     );
   }
   if (family === 'dragon') {
-    const variant = type - 31; // 0 red 中, 1 green 發, 2 white 白
+    const variant = type - 31;
     return (
       <span
         className={classNames(
@@ -76,7 +75,7 @@ function TileFace({ type }: { type: number }) {
   );
 }
 
-export function MahjongBoard({
+export const MahjongBoard = memo(function MahjongBoard({
   mahjong,
   selected,
   disabled = false,
@@ -94,11 +93,6 @@ export function MahjongBoard({
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
 
-  // The board is aspect-locked by its layout, so one measured width makes it
-  // fill the stage and — capped by the space below the room bar — the
-  // visible screen, whole and without scrolling. It re-fits on window
-  // resizes and new layouts only; matching tiles never rescales the table.
-  // 86 = stage padding and border (38px total budget) + the page margin.
   useLayoutEffect(() => {
     const stage = boardRef.current?.parentElement;
     if (!stage) return;
@@ -139,7 +133,7 @@ export function MahjongBoard({
   }, []);
 
   const shake = (index: number) => {
-    if (shakeTimer.current) return; // one shake at a time
+    if (shakeTimer.current) return;
     setShakeIndex(index);
     shakeTimer.current = setTimeout(() => {
       shakeTimer.current = null;
@@ -220,8 +214,7 @@ export function MahjongBoard({
             {selectors.length > 0 && (
               <span className="mj-tile-select-outlines" aria-hidden="true">
                 {selectors.map((selector, ring) => {
-                  // Drawn inside the tile face so neighbouring tiles in the
-                  // stack can never overlap the border.
+
                   const inset = 1 + ring * 5;
                   return (
                     <span
@@ -243,4 +236,4 @@ export function MahjongBoard({
       {onCursor && <PresenceLayer />}
     </div>
   );
-}
+});

@@ -19,8 +19,6 @@ import { randInt, setTokenHash } from '../shared/engine/crypto';
 import type { TelemetrySink } from '../shared/engine/telemetry';
 import { Room, defaultSettings, hashToken, newToken } from '../shared/engine/room';
 
-// The engine stores resume tokens hashed. Web Crypto's digest is async, so
-// the server injects its node:crypto SHA-256 here; solo tabs never call this.
 setTokenHash((token) => createHash('sha256').update(token).digest('hex'));
 
 const MAX_ROOMS = 5000;
@@ -51,16 +49,13 @@ export class RoomRegistry {
     if (!this.allowCreate(ip)) return { ok: false, reason: 'rate_limited' };
     if (this.rooms.size >= MAX_ROOMS) return { ok: false, reason: 'too_many_rooms' };
 
-    // `in PRESETS` walks the prototype chain ("constructor", "__proto__",
-    // …), yielding undefined board dimensions; isPreset checks the list.
     const presetId: PresetId =
       input.preset && isPreset(input.preset) ? input.preset : 'classic';
     const preset = PRESETS[presetId];
     const game: GameKind = input.game && isGameKind(input.game) ? input.game : 'minesweeper';
     const klondikeDraw: KlondikeDraw =
       input.klondikeDraw && isKlondikeDraw(input.klondikeDraw) ? input.klondikeDraw : 1;
-    // Math.floor("abc") is NaN and survives Math.max/min, turning the room
-    // into an never-full one; only finite input may reach the clamp.
+
     const requestedMax = Number.isFinite(input.maxPlayers)
       ? Math.floor(input.maxPlayers as number)
       : MAX_PLAYERS;

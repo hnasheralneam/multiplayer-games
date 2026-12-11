@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -33,6 +34,8 @@ export interface BoardProps {
   final?: boolean;
   showCursors?: boolean;
 }
+
+export const cellRenderCounts = new Map<number, number>();
 
 interface CellProps {
   i: number;
@@ -75,6 +78,7 @@ const Cell = memo(function Cell({
   onFocus,
   onReveal
 }: CellProps) {
+  cellRenderCounts.set(i, (cellRenderCounts.get(i) ?? 0) + 1);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPress = useRef(false);
 
@@ -90,7 +94,6 @@ const Cell = memo(function Cell({
 
   useEffect(() => clearTimer, []);
 
-  // Right-click / long-press: flag a hidden tile, auto-flag sure mines on a number.
   const secondary = () => {
     if (disabled) return;
     if (revealed) {
@@ -104,9 +107,7 @@ const Cell = memo(function Cell({
     if (disabled) return;
     didLongPress.current = false;
     if (event.pointerType === 'mouse') return;
-    // An overlapping press (a second finger, or a fast re-press) must not
-    // leave the previous timer behind: both would fire and toggle the flag
-    // on→off with two haptics.
+
     clearTimer();
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null;
@@ -220,26 +221,27 @@ export const Board = memo(function Board({
   const moveFocus = (next: number) => {
     const clamped = Math.max(0, Math.min(width * height - 1, next));
     setFocusIndex(clamped);
-    // Cells carry data-index; focusing through the board keeps Cell's memo
-    // intact (no ref prop churn) and actually moves DOM focus — the old
-    // cellRefs array was never populated, so the ring stayed glued to the
-    // original cell while Space/Enter acted on the invisible focusIndex.
+
     boardRef.current?.querySelector<HTMLElement>(`[data-index="${clamped}"]`)?.focus();
   };
 
-  const activate = (i: number) => {
-    const value = revealed.get(i);
+  const latestRef = useRef({ revealed, flags, mode, onReveal, onFlag, onChord });
+  latestRef.current = { revealed, flags, mode, onReveal, onFlag, onChord };
+
+  const activate = useCallback((i: number) => {
+    const latest = latestRef.current;
+    const value = latest.revealed.get(i);
     if (value !== undefined) {
-      if (value > 0) onChord(i);
+      if (value > 0) latest.onChord(i);
       return;
     }
-    if (flags.has(i)) {
-      onFlag(i);
+    if (latest.flags.has(i)) {
+      latest.onFlag(i);
       return;
     }
-    if (mode === 'flag') onFlag(i);
-    else onReveal(i);
-  };
+    if (latest.mode === 'flag') latest.onFlag(i);
+    else latest.onReveal(i);
+  }, []);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();

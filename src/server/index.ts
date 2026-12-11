@@ -1,5 +1,6 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import websocket from '@fastify/websocket';
+import compress from '@fastify/compress';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
@@ -63,6 +64,87 @@ function indexHtml(): string | null {
   return cachedIndex;
 }
 
+interface CachedStatic {
+  mtimeMs: number;
+  size: number;
+  data: Buffer;
+}
+const staticCache = new Map<string, CachedStatic>();
+const STATIC_CACHE_MAX_ENTRIES = 64;
+const STATIC_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+
+function staticEtag(mtimeMs: number, size: number): string {
+  return `"${Math.round(mtimeMs).toString(36)}-${size.toString(36)}"`;
+}
+
+function readStaticCached(filePath: string, mtimeMs: number, size: number): Buffer | null {
+  const cached = staticCache.get(filePath);
+  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.data;
+  try {
+    const data = readFileSync(filePath);
+    if (size <= STATIC_CACHE_MAX_BYTES) {
+      if (staticCache.size >= STATIC_CACHE_MAX_ENTRIES) {
+        const oldest = staticCache.keys().next();
+        if (!oldest.done) staticCache.delete(oldest.value);
+      }
+      staticCache.set(filePath, { mtimeMs, size, data });
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function sendFile(reply: FastifyReply, filePath: string, cache: string): void {
+  let mtimeMs: number;
+  let size: number;
+  try {
+    const stats = statSync(filePath);
+    if (!stats.isFile()) {
+      reply.code(404).send('Not found');
+      return;
+    }
+    mtimeMs = stats.mtimeMs;
+    size = stats.size;
+  } catch {
+    reply.code(404).send('Not found');
+    return;
+  }
+
+  const etag = staticEtag(mtimeMs, size);
+  reply
+    .header('ETag', etag)
+    .header('Last-Modified', new Date(mtimeMs).toUTCString())
+    .header('Cache-Control', cache);
+
+  const ifNoneMatch = reply.request.headers['if-none-match'];
+  if (
+    typeof ifNoneMatch === 'string' &&
+    ifNoneMatch
+      .split(',')
+      .some((candidate) => candidate.trim() === etag || candidate.trim() === `W/${etag}`)
+  ) {
+    reply.code(304).send();
+    return;
+  }
+  const ifModifiedSince = reply.request.headers['if-modified-since'];
+  if (typeof ifModifiedSince === 'string') {
+    const since = Date.parse(ifModifiedSince);
+    if (!Number.isNaN(since) && Math.floor(mtimeMs / 1000) * 1000 <= since) {
+      reply.code(304).send();
+      return;
+    }
+  }
+
+  const data = readStaticCached(filePath, mtimeMs, size);
+  if (!data) {
+    reply.code(404).send('Not found');
+    return;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  reply.header('Content-Type', MIME[ext] ?? 'application/octet-stream').send(data);
+}
+
 const devFallback = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -85,18 +167,6 @@ function sendApp(reply: FastifyReply, meta: Parameters<typeof injectMeta>[1] = {
     .header('Cache-Control', 'no-store')
     .type('text/html; charset=utf-8')
     .send(html ? injectMeta(html, meta) : devFallback);
-}
-
-function sendFile(reply: FastifyReply, filePath: string, cache: string): void {
-  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
-    reply.code(404).send('Not found');
-    return;
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  reply
-    .header('Content-Type', MIME[ext] ?? 'application/octet-stream')
-    .header('Cache-Control', cache)
-    .send(readFileSync(filePath));
 }
 
 function lanAddress(): string | null {
@@ -133,6 +203,8 @@ const app = Fastify({
 });
 
 await app.register(websocket, { options: { maxPayload: 8192 } });
+
+await app.register(compress, { syncThreshold: 2 * 1024 * 1024 });
 
 app.addHook('onSend', async (request, reply, payload) => {
   reply.header('X-Content-Type-Options', 'nosniff');
@@ -242,6 +314,10 @@ app.get('/ws', { websocket: true }, (socket, request) => {
     send(message: ServerMessage) {
       if (socket.readyState === 1) socket.send(JSON.stringify(message));
     },
+    sendText(text: string) {
+
+      if (socket.readyState === 1) socket.send(text);
+    },
     close(code = 1000, reason = '') {
       try {
         socket.close(code, reason);
@@ -258,9 +334,7 @@ app.get('/ws', { websocket: true }, (socket, request) => {
 
   let joined = false;
   let joinTimeout: ReturnType<typeof setTimeout>;
-  // A client still retrying joins (wrong codes, a full room) is not idle:
-  // every join attempt re-arms the timer, so only a socket that goes quiet
-  // for a full window is closed.
+
   const armJoinTimeout = () => {
     clearTimeout(joinTimeout);
     joinTimeout = setTimeout(() => {
@@ -278,9 +352,7 @@ app.get('/ws', { websocket: true }, (socket, request) => {
 
   socket.on('message', (raw) => {
     const text = typeof raw === 'string' ? raw : raw.toString();
-    // No oversized-message check here: ws enforces maxPayload in bytes
-    // before the handler ever sees the frame (a character count could only
-    // misfire on multi-byte input).
+
     const message = parseClientMessage(text);
     if (!message) {
       client.send({ t: 'error', code: 'bad_message', message: 'That message did not make sense.' });
@@ -365,8 +437,7 @@ app.setNotFoundHandler((request, reply) => {
 
 const sweeper = setInterval(() => {
   registry.sweep();
-  // joinAttempts only filters timestamps per IP on access; drop keys that
-  // have gone fully stale so the map cannot grow without bound.
+
   const now = Date.now();
   for (const [ip, times] of joinAttempts) {
     const recent = times.filter((time) => now - time < 60_000);
@@ -375,8 +446,6 @@ const sweeper = setInterval(() => {
   }
 }, 30_000);
 
-// 20 s keeps a dead connection from idling the room for a full minute on a
-// flaky link; the client's own reconnect backoff is much faster than this.
 const heartbeat = setInterval(() => {
   for (const socket of sockets) {
     const tracked = socket as WebSocket & { isAlive?: boolean };

@@ -1,10 +1,5 @@
 import type { Avatar, GameKind, RoomSettings } from '../types';
 
-/**
- * Lifecycle facts the room engine can report about itself. The engine only
- * knows this interface — it never imports a database, and solo tabs run with
- * no sink at all, so telemetry stays a server-side concern.
- */
 export type TelemetryEvent =
   | {
       t: 'room_created';
@@ -24,10 +19,7 @@ export type TelemetryEvent =
       at: number;
     }
   | {
-      /**
-       * A connection came or went. The seat itself can outlive a blip: a
-       * dropped player keeps their seat for a while and may rejoin it.
-       */
+
       t: 'presence';
       roomId: string;
       playerId: string;
@@ -35,7 +27,7 @@ export type TelemetryEvent =
       at: number;
     }
   | {
-      /** The seat is gone for good: left, timed out, or the room closed. */
+
       t: 'player_left';
       roomId: string;
       playerId: string;
@@ -76,7 +68,6 @@ export type TelemetryCloseReason = 'closed' | 'host_closed' | 'expired' | 'serve
 
 export type TelemetryRoundResult = 'won' | 'lost' | 'abandoned';
 
-/** One seat's numbers for one round, in whatever units that game uses. */
 export interface TelemetryScore {
   playerId: string;
   name: string;

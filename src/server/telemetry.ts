@@ -4,40 +4,12 @@ import path from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { TelemetryEvent, TelemetrySink } from '../shared/engine/telemetry';
 
-/**
- * A type-only import of `node:sqlite` costs nothing at runtime, and the module
- * itself is loaded through require below. Writing
- * `import { DatabaseSync } from 'node:sqlite'` would read better, but the
- * bundler that builds `dist/server` rewrites that specifier to bare "sqlite",
- * which Node cannot resolve, and the production server dies at import time.
- * Requiring it by string keeps the specifier intact, and a Node build without
- * the builtin fails in openTelemetry() instead of crashing the room server.
- */
 const nodeRequire = createRequire(import.meta.url);
 
 function loadSqlite(): typeof import('node:sqlite') {
   return nodeRequire('node:sqlite') as typeof import('node:sqlite');
 }
 
-/**
- * Room lifecycle history in a single SQLite file. Nothing here is read by the
- * game: the server only writes, and you ask questions afterwards with
- * `sqlite3 data/telemetry.db`.
- *
- * Timestamps are epoch milliseconds (UTC) in every table.
- *
- *   rooms           one row per room instance. Codes get reused, so the
- *                   primary key is a server-side uuid, not the four letters.
- *   players         one row per seat or watcher: the name and avatar they
- *                   picked at join, joined_at / left_at, and why it ended.
- *                   A later rename shows up on the round scores instead.
- *   presence_events connect and drop blips in between. A seat survives a
- *                   short disconnect, so time connected comes from here,
- *                   while joined_at -> left_at is how long the seat lasted.
- *   rounds          one row per game played. Inserted at the start, so a
- *                   crashed round stays visible with ended_at NULL.
- *   round_scores    one row per seat per finished round, in that game's units.
- */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS rooms (
   id               TEXT PRIMARY KEY,
@@ -118,10 +90,8 @@ CREATE TABLE IF NOT EXISTS meta (
 
 const SCHEMA_VERSION = '1';
 
-/** Relative paths resolve against the server's working directory. */
 export const DEFAULT_DB_FILE = 'data/telemetry.db';
 
-/** Everything the sink writes, prepared once at open. */
 interface Statements {
   roomInsert: StatementSync;
   roomClose: StatementSync;
@@ -136,9 +106,9 @@ interface Statements {
 }
 
 export interface TelemetryOpenOptions {
-  /** Path to the database file, or ':memory:' for tests. */
+
   file: string;
-  /** Called the first time a write fails, so a broken disk cannot spam. */
+
   onError?: (error: unknown) => void;
 }
 
@@ -155,8 +125,7 @@ export class SqliteTelemetry implements TelemetrySink {
       mkdirSync(path.dirname(path.resolve(options.file)), { recursive: true });
     }
     this.db = new sqlite.DatabaseSync(options.file);
-    // WAL keeps writes cheap; NORMAL still survives a process kill. A network
-    // mount cannot hold WAL, so fall back to the default journal quietly.
+
     try {
       this.db.exec('PRAGMA journal_mode = WAL');
     } catch {
@@ -214,10 +183,6 @@ export class SqliteTelemetry implements TelemetrySink {
     this.reconcile();
   }
 
-  /**
-   * A process that died took its rooms with it. Close anything still open so
-   * "rooms open right now" never grows, and mark unfinished rounds abandoned.
-   */
   private reconcile(): void {
     const open = this.db
       .prepare('SELECT id, created_at FROM rooms WHERE closed_at IS NULL')
@@ -267,9 +232,6 @@ export class SqliteTelemetry implements TelemetrySink {
     }
   }
 
-  /**
-   * Read access for diagnostics and tests. The game itself never reads back.
-   */
   rows(sql: string, ...params: unknown[]): Record<string, unknown>[] {
     return this.db.prepare(sql).all(...(params as never[]));
   }
@@ -375,20 +337,12 @@ function defaultOnError(error: unknown): void {
   console.error('[telemetry] write failed; game telemetry is paused:', error);
 }
 
-/**
- * The database file TELEMETRY_DB points at, or null when telemetry is off.
- * Exported so the boot banner can say where the history is going.
- */
 export function telemetryFile(env: NodeJS.ProcessEnv = process.env): string | null {
   const setting = (env.TELEMETRY_DB ?? DEFAULT_DB_FILE).trim();
   if (/^(off|none|false|0)$/i.test(setting)) return null;
   return setting;
 }
 
-/**
- * Opens the sink named by TELEMETRY_DB. Any failure disables telemetry rather
- * than taking the room server with it.
- */
 export function openTelemetry(env: NodeJS.ProcessEnv = process.env): TelemetrySink | undefined {
   const file = telemetryFile(env);
   if (!file) return undefined;

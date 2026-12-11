@@ -20,7 +20,6 @@ export class ApiError extends Error {
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** fetch with a ~10 s cap: a hanging request must not spin the UI forever. */
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -38,7 +37,6 @@ function networkError(error: unknown, message: string): ApiError {
   return new ApiError(message, 0, 'network');
 }
 
-/** response.json() with a guard: malformed bodies surface as ApiError. */
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();

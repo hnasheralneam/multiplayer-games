@@ -35,7 +35,6 @@ function foundationRun(suitIndex: number, throughRank: number): number[] {
   return Array.from({ length: throughRank }, (_, index) => suitIndex * 13 + index);
 }
 
-/** Counts single-card moves the engine accepts (0 proves a position is stuck). */
 function legalSingleMoves(state: SolitaireState): number {
   const cards = new Set<number>();
   for (const column of state.tableau) {
@@ -62,11 +61,6 @@ function legalSingleMoves(state: SolitaireState): number {
   return count;
 }
 
-/**
- * A Klondike position that is trivially winnable (four lone kings over
- * Q-high foundations) — used to prove the depth limit reports 'unknown'
- * instead of a false 'unsolvable' when pruning removes the only win.
- */
 function kingsOverQueens(): SolitaireState {
   return {
     variant: 'klondike',
@@ -88,17 +82,15 @@ function kingsOverQueens(): SolitaireState {
 
 describe('searchDfs depth limit', () => {
   it('reports unknown when the depth limit prunes the only win', () => {
-    // maxDepth 0 prunes every line before a single move is tried. The
-    // position is winnable, so a bare 'unsolvable' would be a false verdict.
+
     const verdict = searchDfs(kingsOverQueens(), makeContext(5000, 400_000), 0);
     expect(verdict).toBe('unknown');
   });
 
   it('still proves solvable positions and exhausts stuck ones', () => {
-    // With depth to spare the same position is solved.
+
     expect(searchDfs(kingsOverQueens(), makeContext(5000, 400_000), 4)).toBe('solvable');
 
-    // A fully stuck position explored to exhaustion stays 'unsolvable'.
     const stuck: SolitaireState = {
       ...kingsOverQueens(),
       foundations: [
@@ -110,7 +102,7 @@ describe('searchDfs depth limit', () => {
       tableau: [[12], [25], [38], [51], [3], [42], [4], [43]].slice(0, 7),
       faceDown: [0, 0, 0, 0, 0, 0, 0]
     };
-    // Kings over J-high foundations with lone low cards: nothing can move.
+
     expect(searchDfs(stuck, makeContext(5000, 400_000), 60)).toBe('unsolvable');
   });
 });
@@ -146,9 +138,7 @@ describe('solveSolitaire', () => {
   });
 
   it('proves a fully stuck FreeCell position unsolvable', () => {
-    // Foundations hold A-10 of each suit; four lone kings top the columns;
-    // black 4s/5s fill four more columns; the deuces fill the free cells.
-    // Nothing can move anywhere and nothing can reach a foundation.
+
     const state = bareState({
       foundations: [
         foundationRun(0, 10),
@@ -172,5 +162,42 @@ describe('solveSolitaire', () => {
   it('solves an early Klondike draw-1 position', () => {
     const state = dealSolitaire('klondike', 2, 1);
     expect(solveSolitaire(state, { budgetMs: 9000, maxNodes: 900_000 })).toBe('solvable');
+  });
+});
+
+describe('searchBestFirst encoded-heap rework (B7)', () => {
+
+  it('verdicts dealt FreeCell games identically to the reference', () => {
+    expect(solveSolitaire(dealSolitaire('freecell', 55), { budgetMs: 5000 })).toBe('solvable');
+    expect(solveSolitaire(dealSolitaire('freecell', 12), { budgetMs: 5000 })).toBe('solvable');
+
+    expect(solveSolitaire(dealSolitaire('freecell', 2024), { budgetMs: 5000 })).toBe('solvable');
+  });
+
+  it('verdicts dealt Klondike games identically to the reference', () => {
+    expect(solveSolitaire(dealSolitaire('klondike', 12, 1), { budgetMs: 5000 })).toBe(
+      'solvable'
+    );
+    expect(solveSolitaire(dealSolitaire('klondike', 777, 3), { budgetMs: 5000 })).toBe(
+      'solvable'
+    );
+    expect(solveSolitaire(dealSolitaire('klondike', 31337, 1), { budgetMs: 5000 })).toBe(
+      'solvable'
+    );
+  });
+
+  it('round-trips occupied free cells through the encoded heap payload', () => {
+
+    const state = bareState({
+      foundations: [
+        foundationRun(0, 12),
+        foundationRun(1, 12),
+        foundationRun(2, 12),
+        foundationRun(3, 12)
+      ],
+      tableau: [[12], [25], [38], [], [], [], [], []],
+      freeCells: [null, 51, null, null]
+    });
+    expect(solveSolitaire(state, { budgetMs: 4000 })).toBe('solvable');
   });
 });

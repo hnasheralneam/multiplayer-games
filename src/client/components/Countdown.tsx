@@ -1,9 +1,19 @@
-import type { CSSProperties } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { GAME_META, isSolitaireVariant, type PublicRoom, type You } from '../../shared/types';
 import { MAHJONG_LAYOUTS, mahjongTileTotal } from '../../shared/mahjong';
 import { Avatar, useNow } from './ui';
 import { IconCrown, IconFlag, IconSudoku } from './icons';
 import { GameIcon } from './GameIcon';
+
+const GhostBoard = memo(function GhostBoard({ count }: { count: number }) {
+  return (
+    <div className="ghost-board" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <span key={index} />
+      ))}
+    </div>
+  );
+});
 
 export function Countdown({
   room,
@@ -16,7 +26,7 @@ export function Countdown({
   serverOffset: number;
   onCancel?: () => void;
 }) {
-  const now = useNow(120);
+  const now = useNow(1000);
   const serverNow = now + serverOffset;
   const remaining = room.countdownEndsAt
     ? Math.max(0, Math.ceil((room.countdownEndsAt - serverNow) / 1000))
@@ -53,14 +63,7 @@ export function Countdown({
   return (
     <div className="countdown" style={{ '--cols': ghostCols, '--rows': ghostRows } as CSSProperties}>
       <div className="countdown-stage">
-        <div className="ghost-board" aria-hidden="true">
-          {Array.from(
-            { length: ghostCount },
-            (_, index) => (
-              <span key={index} />
-            )
-          )}
-        </div>
+        <GhostBoard count={ghostCount} />
         <div className="countdown-overlay">
           <span className="eyebrow">
             <GameIcon game={room.settings.game} size={15} />{' '}
