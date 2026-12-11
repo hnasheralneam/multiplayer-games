@@ -27,6 +27,9 @@ export function useRoomSocket(code: string) {
   const joinedRef = useRef(false);
   const toastSeq = useRef(0);
   const clearTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  // Messages sent while the socket is not OPEN (a half-dead TCP link can
+  // report OPEN for up to a ping cycle). Bounded; oldest dropped first.
+  const outQueue = useRef<Array<Exclude<ClientMessage, { t: 'join' }>>>([]);
 
   useEffect(() => {
     joinedRef.current = state.joined;
@@ -54,6 +57,7 @@ export function useRoomSocket(code: string) {
     stoppedRef.current = true;
     if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
     reconnectTimer.current = null;
+    outQueue.current = [];
     const socket = socketRef.current;
     socketRef.current = null;
     if (socket) {
@@ -84,6 +88,12 @@ export function useRoomSocket(code: string) {
   const doConnect = useCallback(
     (attempt: number) => {
       if (stoppedRef.current || !intentRef.current) return;
+      // A backoff timer from an earlier close (wake/connect paths) must not
+      // fire behind this connection and replace the healthy socket.
+      if (reconnectTimer.current) {
+        clearTimeout(reconnectTimer.current);
+        reconnectTimer.current = null;
+      }
       const previous = socketRef.current;
       if (previous) {
         previous.onclose = null;
@@ -113,6 +123,15 @@ export function useRoomSocket(code: string) {
             spectate: intent.spectate
           })
         );
+        // Flush anything queued while the socket was down. The server
+        // processes the join first (same socket, ordered), so gameplay
+        // messages find the seat in place.
+        const queued = outQueue.current;
+        outQueue.current = [];
+        for (const message of queued) {
+          if (socketRef.current !== socket) break;
+          socket.send(JSON.stringify(message));
+        }
       };
 
       socket.onmessage = (event) => {
@@ -156,7 +175,10 @@ export function useRoomSocket(code: string) {
         }
         dispatch({ type: 'connection', value: 'reconnecting' });
         attemptRef.current += 1;
-        const delay = Math.min(500 * 2 ** Math.min(attemptRef.current, 4), 5000);
+        const base = Math.min(500 * 2 ** Math.min(attemptRef.current, 4), 5000);
+        // ±30% jitter: after a server restart every client would otherwise
+        // reconnect in lockstep (thundering herd).
+        const delay = Math.round(base * (0.7 + Math.random() * 0.6));
         if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
         reconnectTimer.current = setTimeout(() => doConnect(attemptRef.current), delay);
       };
@@ -182,9 +204,19 @@ export function useRoomSocket(code: string) {
   );
 
   const send = useCallback((message: Exclude<ClientMessage, { t: 'join' }>) => {
+    if (!joinedRef.current) return;
     const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN || !joinedRef.current) return;
-    socket.send(JSON.stringify(message));
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(message));
+      return;
+    }
+    // Not OPEN: queue instead of dropping silently. Cursors are disposable
+    // and dropped freely; gameplay messages are kept, bounded, oldest first.
+    if (message.t === 'cursor') return;
+    outQueue.current.push(message);
+    if (outQueue.current.length > 64) {
+      outQueue.current.splice(0, outQueue.current.length - 64);
+    }
   }, []);
 
   const disconnect = useCallback(() => {

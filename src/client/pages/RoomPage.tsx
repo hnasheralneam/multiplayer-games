@@ -181,6 +181,7 @@ export function RoomPage({ code }: { code: string }) {
   const autoJoined = useRef(false);
   const spectateFallback = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recentTracked = useRef(false);
 
   const online = useOnline();
@@ -200,6 +201,10 @@ export function RoomPage({ code }: { code: string }) {
   useEffect(() => {
     return () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
+      // leave/closeRoom schedule a navigate; without this the timer could
+      // fire after unmount (e.g. a fatal message raced it) and flash
+      // FatalRoom before the navigation landed.
+      if (navTimer.current) clearTimeout(navTimer.current);
     };
   }, []);
 
@@ -338,7 +343,8 @@ export function RoomPage({ code }: { code: string }) {
 
   const leave = () => {
     send({ t: 'leave' });
-    window.setTimeout(() => {
+    if (navTimer.current) clearTimeout(navTimer.current);
+    navTimer.current = setTimeout(() => {
       disconnect();
       navigate('/');
     }, 90);
@@ -372,7 +378,8 @@ export function RoomPage({ code }: { code: string }) {
   const closeRoom = () => {
     send({ t: 'close' });
     setCloseOpen(false);
-    window.setTimeout(() => {
+    if (navTimer.current) clearTimeout(navTimer.current);
+    navTimer.current = setTimeout(() => {
       disconnect();
       navigate('/');
     }, 260);

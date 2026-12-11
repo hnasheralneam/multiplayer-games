@@ -92,6 +92,11 @@ export function Modal({
   className?: string;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Callers pass inline onClose arrows, and RoomPage re-renders on every
+  // room message. Keeping the latest handler in a ref and depending only on
+  // `open` stops the effect (and its focus bounce) on every re-render.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -108,7 +113,7 @@ export function Modal({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -131,7 +136,7 @@ export function Modal({
       document.body.classList.remove('modal-open');
       previous?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

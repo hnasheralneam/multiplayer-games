@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   GAME_META,
   KLONDIKE_DRAW_OPTIONS,
@@ -43,15 +43,21 @@ export function SettingsSheet({
   const [klondikeDraw, setKlondikeDraw] = useState<KlondikeDraw>(settings.klondikeDraw);
   const [mahjongLayout, setMahjongLayout] = useState<MahjongLayout>(settings.mahjongLayout);
 
+  // room.settings is a fresh object on every room message; resetting the
+  // drafts on each identity change would wipe unsaved edits mid-session.
+  // Reset only on the open false→true transition instead.
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    setPreset(settings.preset);
-    setLives(settings.lives);
-    setMaxPlayers(settings.maxPlayers);
-    setLateJoin(settings.lateJoin);
-    setDifficulty(settings.sudokuDifficulty);
-    setKlondikeDraw(settings.klondikeDraw);
-    setMahjongLayout(settings.mahjongLayout);
+    if (open && !wasOpen.current) {
+      setPreset(settings.preset);
+      setLives(settings.lives);
+      setMaxPlayers(settings.maxPlayers);
+      setLateJoin(settings.lateJoin);
+      setDifficulty(settings.sudokuDifficulty);
+      setKlondikeDraw(settings.klondikeDraw);
+      setMahjongLayout(settings.mahjongLayout);
+    }
+    wasOpen.current = open;
   }, [open, settings]);
 
   const apply = () => {

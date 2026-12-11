@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Avatar } from '../../shared/types';
 import type { Profile } from '../lib/storage';
 import { Modal } from './ui';
@@ -19,11 +19,16 @@ export function ProfileModal({
   const [avatar, setAvatar] = useState<Avatar>(profile.avatar);
   const [error, setError] = useState<string | null>(null);
 
+  // profile is a fresh object on every room message; reset the draft only on
+  // the open false→true transition so typing is never interrupted.
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    setName(profile.name);
-    setAvatar(profile.avatar);
-    setError(null);
+    if (open && !wasOpen.current) {
+      setName(profile.name);
+      setAvatar(profile.avatar);
+      setError(null);
+    }
+    wasOpen.current = open;
   }, [open, profile]);
 
   const submit = (event: FormEvent) => {

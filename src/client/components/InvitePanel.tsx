@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PublicRoom } from '../../shared/types';
 import { GAME_META } from '../../shared/types';
@@ -32,6 +32,14 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
   const [fallback, setFallback] = useState<string | null>(null);
   const [showJoinScreen, setShowJoinScreen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    []
+  );
 
   const localHost = LOCAL_HOSTS.has(window.location.hostname);
 
@@ -73,7 +81,8 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
 
   const flash = (kind: 'link' | 'code') => {
     setCopied(kind);
-    window.setTimeout(() => setCopied(null), 2100);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(null), 2100);
   };
 
   const copy = async (text: string, kind: 'link' | 'code') => {

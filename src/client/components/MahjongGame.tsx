@@ -35,8 +35,10 @@ export function MahjongGame({
   const [selected, setSelected] = useState<number | null>(null);
 
   useEffect(() => {
+    // A fresh table, or a shuffle that re-labels every tile: the local pick
+    // would otherwise outline a different tile than the one chosen.
     setSelected(null);
-  }, [mahjong?.id]);
+  }, [mahjong?.id, mahjong?.shuffles]);
 
   useEffect(() => {
     if (!mahjong || selected === null) return;

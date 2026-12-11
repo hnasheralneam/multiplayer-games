@@ -58,6 +58,12 @@ export function useSolitaireSolver(
           verdict === 'solvable' ? 'solvable' : verdict === 'unsolvable' ? 'unsolvable' : 'unsure'
         );
       };
+      // A worker crash (or a throw that escapes its handler) must not leave
+      // the status pill on "Checking…" forever.
+      worker.onerror = () => {
+        if (requestIdRef.current !== requestId) return;
+        setStatus('unsure');
+      };
       worker.postMessage({
         id: requestId,
         state: solitaireView(current),

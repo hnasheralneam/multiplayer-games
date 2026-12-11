@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GAME_META, GAME_ORDER, extractCode, type GameKind } from '../../shared/types';
 import { createRoom } from '../lib/api';
 import { makeSoloCode } from '../lib/solo';
@@ -41,13 +41,17 @@ export function Home() {
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
+  // Two synchronous clicks in one tick both read creating === null from
+  // stale state; a ref gates immediately.
+  const creatingRef = useRef(false);
 
   useEffect(() => {
     document.title = 'Games, together';
   }, []);
 
   const create = async (kind: 'group' | 'duo' | 'game', game: GameKind = 'minesweeper') => {
-    if (creating) return;
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     const busyKey = kind === 'duo' ? 'duo' : kind === 'group' ? 'group' : game;
     setCreating(busyKey);
     setError(null);
@@ -66,6 +70,7 @@ export function Home() {
       );
       navigate(`/r/${room.code}`);
     } catch (caught) {
+      creatingRef.current = false;
       setError(caught instanceof Error ? caught.message : 'Could not create a room.');
       setCreating(null);
     }

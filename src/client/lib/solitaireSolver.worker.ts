@@ -21,6 +21,13 @@ const ctx = self as unknown as {
 
 ctx.onmessage = (event) => {
   const { id, state, budgetMs } = event.data;
-  const verdict = solveSolitaire(state, { budgetMs });
+  // solveSolitaire re-throws non-budget errors; an uncaught throw would kill
+  // the worker silently, so report 'unknown' instead.
+  let verdict: SolveVerdict;
+  try {
+    verdict = solveSolitaire(state, { budgetMs });
+  } catch {
+    verdict = 'unknown';
+  }
   ctx.postMessage({ id, verdict });
 };

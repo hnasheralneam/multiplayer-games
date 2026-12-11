@@ -104,6 +104,10 @@ const Cell = memo(function Cell({
     if (disabled) return;
     didLongPress.current = false;
     if (event.pointerType === 'mouse') return;
+    // An overlapping press (a second finger, or a fast re-press) must not
+    // leave the previous timer behind: both would fire and toggle the flag
+    // on→off with two haptics.
+    clearTimer();
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null;
       didLongPress.current = true;
@@ -211,13 +215,16 @@ export const Board = memo(function Board({
 }: BoardProps) {
   const [focusIndex, setFocusIndex] = useState(0);
   const boardRef = useRef<HTMLDivElement>(null);
-  const cellRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const cursorHandlers = useCursorEmitter(onCursor, disabled);
 
   const moveFocus = (next: number) => {
     const clamped = Math.max(0, Math.min(width * height - 1, next));
     setFocusIndex(clamped);
-    cellRefs.current[clamped]?.focus();
+    // Cells carry data-index; focusing through the board keeps Cell's memo
+    // intact (no ref prop churn) and actually moves DOM focus — the old
+    // cellRefs array was never populated, so the ring stayed glued to the
+    // original cell while Space/Enter acted on the invisible focusIndex.
+    boardRef.current?.querySelector<HTMLElement>(`[data-index="${clamped}"]`)?.focus();
   };
 
   const activate = (i: number) => {

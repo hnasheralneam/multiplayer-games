@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   GAME_META,
   SUDOKU_DIFFICULTIES,
@@ -365,12 +365,21 @@ function ResultsCard({
   const [copied, setCopied] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
   const isHost = room.hostId === you.id;
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    []
+  );
 
   const copy = async () => {
     const ok = await copyText(view.copyText);
     if (ok) {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2200);
     }
   };
 

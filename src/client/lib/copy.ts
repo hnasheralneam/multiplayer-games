@@ -7,8 +7,9 @@ export async function copyText(text: string): Promise<boolean> {
     }
   }
 
+  let textarea: HTMLTextAreaElement | null = null;
   try {
-    const textarea = document.createElement('textarea');
+    textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.setAttribute('readonly', '');
     textarea.style.position = 'fixed';
@@ -17,11 +18,13 @@ export async function copyText(text: string): Promise<boolean> {
     document.body.appendChild(textarea);
     textarea.select();
     textarea.setSelectionRange(0, text.length);
-    const copied = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return copied;
+    return document.execCommand('copy');
   } catch {
     return false;
+  } finally {
+    // The fallback textarea must leave the DOM on every path; removing it
+    // only on success leaked it whenever execCommand threw.
+    if (textarea?.parentNode) textarea.parentNode.removeChild(textarea);
   }
 }
 

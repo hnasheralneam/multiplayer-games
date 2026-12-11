@@ -6,7 +6,9 @@ export function statusLabel(status: 'lobby' | 'countdown' | 'playing' | 'results
 }
 
 export function formatClock(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
+  // A NaN countdown timestamp used to render "NaN:NaN".
+  const finite = Number.isFinite(totalSeconds) ? totalSeconds : 0;
+  const safe = Math.max(0, Math.floor(finite));
   const hours = Math.floor(safe / 3600);
   const minutes = Math.floor((safe % 3600) / 60);
   const seconds = safe % 60;
