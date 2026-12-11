@@ -86,6 +86,9 @@ const RESUME_MS = 2_000;
 const ACTION_COOLDOWN_MS = 55;
 const CURSOR_COOLDOWN_MS = 25;
 const SELECT_COOLDOWN_MS = 35;
+// profile/settings fan out a full-room broadcast each, so a spamming client
+// gets a short per-player window instead of one broadcast per message.
+const META_COOLDOWN_MS = 250;
 const ROOM_TTL_MS = 24 * 60 * 60_000;
 const RESULTS_RETURN_MS = 12_000;
 const SUDOKU_ACTION_COOLDOWN_MS = 35;
@@ -121,6 +124,9 @@ interface Player {
   lastActionAt: number;
   lastCursorAt: number;
   lastSelectAt: number;
+  /** Short per-player cooldowns for the full-room `profile`/`settings` messages. */
+  lastProfileAt: number;
+  lastSettingsAt: number;
 }
 
 interface RoundStats {
@@ -480,11 +486,24 @@ export class Room {
   }
 
   private broadcast(message: ServerMessage, except?: Client): void {
+    // Stringify once per broadcast, not once per recipient. Transports that
+    // expose sendText (the WebSocket server) receive the same text every
+    // other client's send() would have produced; solo in-tab clients without
+    // it keep the object path.
+    let text: string | undefined;
+    const deliver = (client: Client): void => {
+      if (typeof client.sendText === 'function') {
+        text ??= JSON.stringify(message);
+        client.sendText(text);
+      } else {
+        client.send(message);
+      }
+    };
     for (const player of this.players.values()) {
-      if (player.client && player.client !== except) player.client.send(message);
+      if (player.client && player.client !== except) deliver(player.client);
     }
     for (const spectator of this.spectators.values()) {
-      if (spectator !== except) spectator.send(message);
+      if (spectator !== except) deliver(spectator);
     }
   }
 
@@ -631,7 +650,9 @@ export class Room {
       joinedAt: Date.now(),
       lastActionAt: 0,
       lastCursorAt: 0,
-      lastSelectAt: 0
+      lastSelectAt: 0,
+      lastProfileAt: 0,
+      lastSettingsAt: 0
     };
 
     this.players.set(player.id, player);
@@ -766,6 +787,9 @@ export class Room {
       this.error(client, 'settings_locked', 'Names can change between rounds.');
       return;
     }
+    const now = Date.now();
+    if (now - player.lastProfileAt < META_COOLDOWN_MS) return;
+    player.lastProfileAt = now;
     const clean = this.uniqueName(name, player.id);
     player.name = clean;
     if ((AVATARS as readonly string[]).includes(avatar)) player.avatar = avatar as Avatar;
@@ -810,6 +834,14 @@ export class Room {
     if (!preset) {
       this.error(client, 'bad_message', 'That board does not exist.');
       return;
+    }
+    // Cooldown applies to valid messages only, so an invalid burst never
+    // eats the window a legitimate change needs.
+    const player = this.playerFor(client);
+    if (player) {
+      const now = Date.now();
+      if (now - player.lastSettingsAt < META_COOLDOWN_MS) return;
+      player.lastSettingsAt = now;
     }
     this.settings = {
       game: message.game,
@@ -1162,10 +1194,13 @@ export class Room {
     const hidden = around.filter((index) => !round.revealed.has(index) && !round.flags.has(index));
     if (hidden.length === 0 || n - accounted !== hidden.length) return;
 
+    const flags: Array<{ i: number; on: boolean; by: string }> = [];
     for (const index of hidden) {
       round.flags.set(index, player.id);
-      this.broadcast({ t: 'flag', i: index, on: true, by: player.id });
+      flags.push({ i: index, on: true, by: player.id });
     }
+    // One batched message instead of one broadcast per flagged cell.
+    this.broadcast({ t: 'flags', flags });
     this.touch();
   }
 
@@ -1181,13 +1216,15 @@ export class Room {
     this.countdownTimer = undefined;
 
     const safeTotal = totalSafeCells(round.width, round.height, round.mines);
+    // One pass over the flags instead of an O(players × flags) scan.
+    const flagCounts = new Map<string, number>();
+    for (const owner of round.flags.values()) {
+      flagCounts.set(owner, (flagCounts.get(owner) ?? 0) + 1);
+    }
     const stats: PlayerStats[] = this.sortedPlayers()
       .map((player) => {
         const stat = round.stats.get(player.id) ?? { cells: 0, minesHit: 0 };
-        let flags = 0;
-        for (const owner of round.flags.values()) {
-          if (owner === player.id) flags += 1;
-        }
+        const flags = flagCounts.get(player.id) ?? 0;
         return {
           playerId: player.id,
           name: player.name,
@@ -1584,6 +1621,11 @@ export class Room {
     const now = Date.now();
     if (this.round) {
       const round = this.round;
+      // One pass over the flags instead of an O(players × flags) scan.
+      const flagCounts = new Map<string, number>();
+      for (const owner of round.flags.values()) {
+        flagCounts.set(owner, (flagCounts.get(owner) ?? 0) + 1);
+      }
       this.trace({
         t: 'round_ended',
         roomId: this.id,
@@ -1594,8 +1636,7 @@ export class Room {
         result: 'abandoned',
         scores: this.sortedPlayers().map((player) => {
           const stat = round.stats.get(player.id) ?? { cells: 0, minesHit: 0 };
-          let flags = 0;
-          for (const owner of round.flags.values()) if (owner === player.id) flags += 1;
+          const flags = flagCounts.get(player.id) ?? 0;
           return {
             playerId: player.id,
             name: player.name,

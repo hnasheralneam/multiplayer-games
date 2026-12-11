@@ -243,8 +243,14 @@ describe('room flow', () => {
     const hostId = room.toPublic().players.find((player) => player.isHost)!.id;
     room.handleMessage(host, { t: 'flagChord', i: 22 });
     expect(room.round?.flags.get(14)).toBe(hostId);
-    const synced = guest.messages.filter((message) => message.t === 'flag');
-    expect(synced.filter((message) => message.t === 'flag' && message.i === 14 && message.on)).toHaveLength(1);
+    // The chord syncs as ONE batched flags message, not one per cell.
+    const synced = guest.messages.filter((message) => message.t === 'flags');
+    expect(synced).toHaveLength(1);
+    expect(
+      synced[0].t === 'flags' &&
+        synced[0].flags.some((flag) => flag.i === 14 && flag.on && flag.by === hostId)
+    ).toBe(true);
+    expect(guest.messages.some((message) => message.t === 'flag')).toBe(false);
   });
 
   it('counts existing flags when auto-flagging the rest', () => {
@@ -771,5 +777,125 @@ describe('wire traffic', () => {
       true
     );
     expect(room.lastResult).toBeTruthy();
+  });
+});
+
+describe('broadcast transport and meta cooldowns', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-30T04:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function joinAll(...clients: Array<{ id: string; sendText?: (text: string) => void }>) {
+    const room = makeRoom();
+    const host = testClient();
+    room.handleJoin(host, {
+      t: 'join',
+      code: 'K7QP',
+      name: 'Maya',
+      avatar: '🦊',
+      token: 'host-token'
+    });
+    const joined: Record<string, ReturnType<typeof testClient>> = { host };
+    for (const client of clients) {
+      const test = client as TestClient;
+      room.handleJoin(test, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
+      joined[client.id] = test;
+    }
+    return { room, host, joined };
+  }
+
+  it('sends broadcast text once via sendText and objects to plain clients', () => {
+    const texts: string[] = [];
+    const textClient = testClient();
+    textClient.sendText = (text: string) => {
+      texts.push(text);
+    };
+    const plainClient = testClient();
+    const { room, host, joined } = joinAll(textClient, plainClient);
+
+    texts.length = 0;
+    host.messages.length = 0;
+    textClient.messages.length = 0;
+    plainClient.messages.length = 0;
+
+    room.handleMessage(joined.host, { t: 'profile', name: 'Renamed', avatar: '🐈' });
+
+    // The sendText client got JSON text, not objects.
+    expect(textClient.messages).toHaveLength(0);
+    expect(texts.length).toBeGreaterThan(0);
+    const parsed = texts.map((text) => JSON.parse(text));
+    expect(parsed.some((message) => message.t === 'room')).toBe(true);
+    const renamed = parsed.find(
+      (message) =>
+        message.t === 'room' &&
+        message.room.players.some((player: { name: string }) => player.name === 'Renamed')
+    );
+    expect(renamed).toBeTruthy();
+
+    // The plain client (no sendText — like the solo in-tab transport) still
+    // gets the object path, with the same wire content.
+    const plainRooms = plainClient.messages.filter((message) => message.t === 'room');
+    expect(plainRooms.length).toBeGreaterThan(0);
+    expect(
+      plainRooms.some((message) =>
+        message.t === 'room' &&
+        message.room.players.some((player) => player.name === 'Renamed')
+      )
+    ).toBe(true);
+
+    // One stringify per broadcast: every text for one broadcast is identical.
+    const roomTexts = texts.filter((text) => JSON.parse(text).t === 'room');
+    expect(new Set(roomTexts).size).toBe(1);
+  });
+
+  it('drops profile messages inside the 250 ms per-player cooldown', () => {
+    const { room, joined } = joinAll(testClient());
+    const guest = joined[Object.keys(joined)[1]];
+    room.handleMessage(guest, { t: 'profile', name: 'First', avatar: '🐈' });
+    expect(
+      room.toPublic().players.find((player) => player.name === 'First')
+    ).toBeTruthy();
+
+    room.handleMessage(guest, { t: 'profile', name: 'Second', avatar: '🐙' });
+    expect(
+      room.toPublic().players.find((player) => player.name === 'Second')
+    ).toBeFalsy();
+
+    vi.advanceTimersByTime(250);
+    room.handleMessage(guest, { t: 'profile', name: 'Third', avatar: '🐙' });
+    expect(
+      room.toPublic().players.find((player) => player.name === 'Third')
+    ).toBeTruthy();
+  });
+
+  it('drops settings messages inside the 250 ms per-player cooldown', () => {
+    const { room, joined } = joinAll(testClient());
+    const host = joined.host;
+    const settings = (game: 'minesweeper' | 'sudoku') => ({
+      t: 'settings' as const,
+      game,
+      preset: 'cozy' as const,
+      lives: 2,
+      maxPlayers: 8,
+      lateJoin: true,
+      sudokuDifficulty: 'medium' as const,
+      klondikeDraw: 1 as const,
+      mahjongLayout: 'turtle' as const
+    });
+
+    room.handleMessage(host, settings('sudoku'));
+    expect(room.toPublic().settings.game).toBe('sudoku');
+
+    room.handleMessage(host, settings('minesweeper'));
+    expect(room.toPublic().settings.game).toBe('sudoku');
+
+    vi.advanceTimersByTime(250);
+    room.handleMessage(host, settings('minesweeper'));
+    expect(room.toPublic().settings.game).toBe('minesweeper');
   });
 });

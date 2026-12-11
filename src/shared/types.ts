@@ -563,6 +563,15 @@ export interface FlagMessageOut {
   by: string;
 }
 
+/**
+ * A flag chord auto-flags every hidden neighbour at once; the batch spares
+ * recipients one message (and one reducer pass) per flagged cell.
+ */
+export interface FlagsMessage {
+  t: 'flags';
+  flags: Array<{ i: number; on: boolean; by: string }>;
+}
+
 export interface LifeMessage {
   t: 'life';
   lives: number;
@@ -655,6 +664,7 @@ export type ServerMessage =
   | RoomMessage
   | CellsMessage
   | FlagMessageOut
+  | FlagsMessage
   | LifeMessage
   | StaleMessage
   | CursorMessageOut
