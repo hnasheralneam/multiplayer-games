@@ -63,7 +63,7 @@ export function createMessageHandler(ctx: MessageContext): (message: ServerMessa
         ctx.dispatch({ type: 'flag', i: message.i, on: message.on, by: message.by });
         break;
       case 'life':
-        ctx.dispatch({ type: 'life', lives: message.lives });
+        ctx.dispatch({ type: 'life', lives: message.lives, by: message.by, i: message.i });
         break;
       case 'stale': {
         staleSeq += 1;
@@ -99,7 +99,8 @@ export function createMessageHandler(ctx: MessageContext): (message: ServerMessa
           moves: message.moves,
           totalMoves: message.totalMoves,
           passes: message.passes,
-          canUndo: message.canUndo
+          canUndo: message.canUndo,
+          faceDown: message.faceDown
         });
         break;
       case 'mahjongMatch':

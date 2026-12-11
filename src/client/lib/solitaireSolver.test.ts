@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dealSolitaire, type SolitaireState } from '../../shared/engine/solitaire';
-import { solveSolitaire } from './solitaireSolver';
+import { makeContext, searchDfs, solveSolitaire } from './solitaireSolver';
 import { autoPlaySafe, playMove } from '../../shared/solitaire';
 import type { SolitaireSlot } from '../../shared/types';
 
@@ -61,6 +61,59 @@ function legalSingleMoves(state: SolitaireState): number {
   }
   return count;
 }
+
+/**
+ * A Klondike position that is trivially winnable (four lone kings over
+ * Q-high foundations) — used to prove the depth limit reports 'unknown'
+ * instead of a false 'unsolvable' when pruning removes the only win.
+ */
+function kingsOverQueens(): SolitaireState {
+  return {
+    variant: 'klondike',
+    draw: 1,
+    stock: [],
+    waste: [],
+    foundations: [
+      foundationRun(0, 12),
+      foundationRun(1, 12),
+      foundationRun(2, 12),
+      foundationRun(3, 12)
+    ],
+    tableau: [[12], [25], [38], [51], [], [], []],
+    faceDown: [0, 0, 0, 0, 0, 0, 0],
+    freeCells: [null, null, null, null],
+    passes: 0
+  };
+}
+
+describe('searchDfs depth limit', () => {
+  it('reports unknown when the depth limit prunes the only win', () => {
+    // maxDepth 0 prunes every line before a single move is tried. The
+    // position is winnable, so a bare 'unsolvable' would be a false verdict.
+    const verdict = searchDfs(kingsOverQueens(), makeContext(5000, 400_000), 0);
+    expect(verdict).toBe('unknown');
+  });
+
+  it('still proves solvable positions and exhausts stuck ones', () => {
+    // With depth to spare the same position is solved.
+    expect(searchDfs(kingsOverQueens(), makeContext(5000, 400_000), 4)).toBe('solvable');
+
+    // A fully stuck position explored to exhaustion stays 'unsolvable'.
+    const stuck: SolitaireState = {
+      ...kingsOverQueens(),
+      foundations: [
+        foundationRun(0, 10),
+        foundationRun(1, 10),
+        foundationRun(2, 10),
+        foundationRun(3, 10)
+      ],
+      tableau: [[12], [25], [38], [51], [3], [42], [4], [43]].slice(0, 7),
+      faceDown: [0, 0, 0, 0, 0, 0, 0]
+    };
+    // Kings over J-high foundations with lone low cards: nothing can move.
+    expect(searchDfs(stuck, makeContext(5000, 400_000), 60)).toBe('unsolvable');
+  });
+});
 
 describe('solveSolitaire', () => {
   it('solves a one-move-away FreeCell position', () => {

@@ -181,7 +181,7 @@ interface SearchContext {
   cutShort: boolean;
 }
 
-function makeContext(budgetMs: number, maxNodes: number): SearchContext {
+export function makeContext(budgetMs: number, maxNodes: number): SearchContext {
   return { deadline: Date.now() + budgetMs, maxNodes, visited: new Set(), cutShort: false };
 }
 
@@ -646,7 +646,7 @@ function generateUndoMoves(work: UndoState): UndoMove[] {
   return moves;
 }
 
-function searchDfs(
+export function searchDfs(
   state: SolitaireState,
   ctx: SearchContext,
   maxDepth: number
@@ -682,7 +682,10 @@ function searchDfs(
   };
 
   try {
-    return search(0) ? 'solvable' : 'unsolvable';
+    // A depth-limit prune means the search never saw the whole tree: the
+    // position may still be winnable, so report 'unknown' (as the best-first
+    // pass does) instead of a false 'unsolvable'.
+    return search(0) ? 'solvable' : ctx.cutShort ? 'unknown' : 'unsolvable';
   } catch (error) {
     if (error === BUDGET_ABORT) {
       ctx.cutShort = true;

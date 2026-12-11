@@ -94,10 +94,86 @@ describe('roomReducer mahjong deltas', () => {
     expect(state.room?.mahjong?.selections).toEqual([]);
   });
 
-  it('replaces the stack on a shuffle', () => {
+  it('replaces the stack on a shuffle and drops every pick', () => {
     let state = playingMahjong();
+    state = roomReducer(state, { type: 'mahjongSelect', by: 'p1', i: 0 });
+    state = roomReducer(state, { type: 'mahjongSelect', by: 'p2', i: 3 });
+    expect(state.room?.mahjong?.selections).toHaveLength(2);
+
     state = roomReducer(state, { type: 'mahjongShuffle', tiles: [2, 1, 1, 2], shuffles: 1 });
     expect(state.room?.mahjong?.tiles).toEqual([2, 1, 1, 2]);
     expect(state.room?.mahjong?.shuffles).toBe(1);
+    expect(state.room?.mahjong?.selections).toEqual([]);
+  });
+});
+
+describe('roomReducer solitaire faceDown', () => {
+  function stateWithSolitaire(
+    tableau: number[][],
+    faceDown: number[]
+  ): RoomState {
+    return welcome(
+      initialRoomState,
+      room({
+        solitaire: {
+          id: 's1',
+          startedAt: 0,
+          variant: 'klondike',
+          draw: 1,
+          stock: [],
+          stockCount: 0,
+          waste: [],
+          foundations: [[], [], [], []],
+          tableau,
+          faceDown,
+          freeCells: [null, null, null, null],
+          passes: 0,
+          moves: 1,
+          canUndo: true
+        }
+      })
+    );
+  }
+
+  it('applies the faceDown array carried on the wire', () => {
+    // Post-move state: the 6♥ sits on the 7♣, the 7♠ is flipped up. Undo
+    // re-buries it — card moves alone cannot express that.
+    let state = roomReducer(stateWithSolitaire([[6], [], [], [], [45, 18], [], []], [0, 0, 0, 0, 0, 0, 0]), {
+      type: 'solitaireMove',
+      moves: [
+        {
+          card: 18,
+          from: { zone: 'tableau', index: 4, position: 1 },
+          to: { zone: 'tableau', index: 0, position: 1 }
+        }
+      ],
+      totalMoves: 0,
+      passes: 0,
+      canUndo: false,
+      faceDown: [1, 0, 0, 0, 0, 0, 0]
+    });
+    expect(state.room?.solitaire?.faceDown).toEqual([1, 0, 0, 0, 0, 0, 0]);
+    expect(state.room?.solitaire?.tableau[0]).toEqual([6, 18]);
+    expect(state.room?.solitaire?.tableau[4]).toEqual([45]);
+  });
+
+  it('keeps the clamped faceDown when the wire omits it', () => {
+    // Forward direction: removing the 6♥ from under itself clamps fd down,
+    // and an old-style message without faceDown keeps that clamped value.
+    const state = roomReducer(stateWithSolitaire([[6, 18], [], [], [], [45], [], []], [1, 0, 0, 0, 0, 0, 0]), {
+      type: 'solitaireMove',
+      moves: [
+        {
+          card: 18,
+          from: { zone: 'tableau', index: 0, position: 1 },
+          to: { zone: 'tableau', index: 4, position: 1 }
+        }
+      ],
+      totalMoves: 1,
+      passes: 0,
+      canUndo: true
+    });
+    expect(state.room?.solitaire?.faceDown).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(state.room?.solitaire?.tableau[0]).toEqual([6]);
   });
 });

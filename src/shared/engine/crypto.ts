@@ -16,7 +16,16 @@ export function newId(): string {
   const bytes = new Uint8Array(8);
   webcrypto.getRandomValues(bytes);
   let id = '';
-  for (const byte of bytes) id += ID_ALPHABET[byte % ID_ALPHABET.length];
+  for (let i = 0; i < bytes.length; i += 1) {
+    // 256 is not a multiple of 28: reject the tail bytes (>= 252 = 9 * 28)
+    // and redraw, so every alphabet char stays equally likely.
+    let byte = bytes[i];
+    while (byte >= 252) {
+      webcrypto.getRandomValues(bytes.subarray(i, i + 1));
+      byte = bytes[i];
+    }
+    id += ID_ALPHABET[byte % ID_ALPHABET.length];
+  }
   return id;
 }
 

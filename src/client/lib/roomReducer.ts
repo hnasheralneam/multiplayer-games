@@ -43,13 +43,20 @@ export type RoomAction =
   | { type: 'room'; room: PublicRoom; offset: number }
   | { type: 'cells'; cells: Array<{ i: number; n: number }>; by: string; seq: number }
   | { type: 'flag'; i: number; on: boolean; by: string }
-  | { type: 'life'; lives: number }
+  | { type: 'life'; lives: number; by: string; i: number }
   | { type: 'recentClear'; seq: number }
   | { type: 'stale'; i: number; seq: number }
   | { type: 'staleClear'; seq: number }
   | { type: 'sudokuCell'; i: number; digit: number; by: string; wrong: boolean; seq: number }
   | { type: 'sudokuRecentClear'; seq: number }
-  | { type: 'solitaireMove'; moves: SolitaireCardMove[]; totalMoves: number; passes: number; canUndo: boolean }
+  | {
+      type: 'solitaireMove';
+      moves: SolitaireCardMove[];
+      totalMoves: number;
+      passes: number;
+      canUndo: boolean;
+      faceDown?: number[];
+    }
   | { type: 'mahjongMatch'; a: number; b: number }
   | { type: 'mahjongSelect'; by: string; i: number | null }
   | { type: 'mahjongShuffle'; tiles: number[]; shuffles: number }
@@ -202,6 +209,9 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
           ...state.room,
           solitaire: {
             ...solitaire,
+            // Card moves alone cannot re-bury a card (undo); when the wire
+            // carries the face-down counts, they win over the clamped guess.
+            faceDown: action.faceDown ?? solitaire.faceDown,
             moves: action.totalMoves,
             passes: action.passes,
             canUndo: action.canUndo
@@ -246,7 +256,14 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         ...state,
         room: {
           ...state.room,
-          mahjong: { ...state.room.mahjong, tiles: action.tiles, shuffles: action.shuffles }
+          mahjong: {
+            ...state.room.mahjong,
+            tiles: action.tiles,
+            shuffles: action.shuffles,
+            // A shuffle re-labels every tile, so surviving picks would point
+            // at a different tile than the one chosen.
+            selections: []
+          }
         }
       };
     }

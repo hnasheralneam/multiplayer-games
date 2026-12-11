@@ -119,6 +119,8 @@ interface Player {
   leftAt?: number;
   removeAt?: number;
   lastActionAt: number;
+  /** Flags run on their own faster cooldown, off the shared action window. */
+  lastFlagAt: number;
   lastCursorAt: number;
   lastSelectAt: number;
 }
@@ -407,7 +409,7 @@ export class Room {
         startedAt: this.sudoku.startedAt,
         endedAt: this.sudoku.endedAt,
         difficulty: this.sudoku.difficulty,
-        givens: this.sudoku.givens,
+        givens: [...this.sudoku.givens],
         entries
       };
     }
@@ -454,7 +456,9 @@ export class Room {
       code: this.code,
       status: this.status,
       hostId: this.hostId,
-      settings: this.settings,
+      // Shallow copies: solo rooms run the engine in-tab, and a client
+      // mutating what it believes is a snapshot must not reach engine state.
+      settings: { ...this.settings },
       players,
       spectatorCount: this.spectators.size,
       createdAt: this.createdAt,
@@ -594,6 +598,35 @@ export class Room {
       return;
     }
 
+    // A join on a client that already holds this room's seat (double submit,
+    // retry logic, or the solo tab's reconnect path) is a re-join of that
+    // seat, not a new player: creating a second one would leave the first
+    // permanently connected (sweep never removes it) and every broadcast
+    // would reach the same socket twice.
+    const seated = this.playerFor(client);
+    if (seated) {
+      client.roomCode = this.code;
+      client.playerId = seated.id;
+      client.role = 'player';
+      this.markSpectatorLeft(client);
+      seated.client = client;
+      seated.connected = true;
+      seated.removeAt = undefined;
+
+      this.resumeIfPaused();
+      this.sendWelcome(client, seated);
+      this.broadcastRoom(client);
+      this.touch();
+      this.trace({
+        t: 'presence',
+        roomId: this.id,
+        playerId: seated.id,
+        kind: 'reconnect',
+        at: Date.now()
+      });
+      return;
+    }
+
     if (message.spectate) {
       this.addSpectator(client);
       return;
@@ -630,6 +663,7 @@ export class Room {
       connected: true,
       joinedAt: Date.now(),
       lastActionAt: 0,
+      lastFlagAt: 0,
       lastCursorAt: 0,
       lastSelectAt: 0
     };
@@ -646,6 +680,13 @@ export class Room {
         this.pendingHostHash = null;
       } else if (!this.pendingHostHash) {
         this.hostId = player.id;
+      } else {
+        // Recovery for a room whose creator never presented the create token:
+        // without this, hostId stays null forever and nobody can start,
+        // change settings, or close. The first joiner claims the seat — the
+        // tradeoff is that a creator arriving later loses the host claim.
+        this.hostId = player.id;
+        this.pendingHostHash = null;
       }
     }
 
@@ -1061,8 +1102,11 @@ export class Room {
     if (!player || !round) return;
     const now = Date.now();
     if (this.resumeAt && now < this.resumeAt) return;
-    if (now - player.lastActionAt < 10) return;
-    player.lastActionAt = now;
+    // Flagging keeps its own 10 ms rate and no longer resets (or is gated
+    // by) the shared lastActionAt window that reveal/chord/sudoku/solitaire
+    // and mahjong actions use.
+    if (now - player.lastFlagAt < 10) return;
+    player.lastFlagAt = now;
     if (!Number.isInteger(i) || i < 0 || i >= round.width * round.height) return;
     if (round.revealed.has(i)) {
       this.send(client, { t: 'stale', i });
@@ -1360,7 +1404,9 @@ export class Room {
         moves: diffSolitaire(before, solitaire.state),
         totalMoves: solitaire.moves,
         passes: solitaire.state.passes,
-        canUndo: solitaire.history.length > 0
+        canUndo: solitaire.history.length > 0,
+        // Undo can re-bury a card, which card positions alone cannot express.
+        faceDown: [...solitaire.state.faceDown]
       });
       return;
     }
@@ -1407,7 +1453,10 @@ export class Room {
       moves: diffSolitaire(snapshot, state),
       totalMoves: solitaire.moves,
       passes: state.passes,
-      canUndo: solitaire.history.length > 0
+      canUndo: solitaire.history.length > 0,
+      // Forward moves flip cards too; carry the counts so both sides always
+      // agree instead of by coincidence.
+      faceDown: [...state.faceDown]
     });
   }
 
@@ -1471,8 +1520,16 @@ export class Room {
     if (message.action === 'shuffle') {
       // The server only allows a shuffle when the table is out of matches.
       if (!shuffleRemaining(state, randInt(0, 2 ** 31 - 1))) return;
+      // A shuffle re-labels every tile: a pick that survived would outline a
+      // different tile than the one the player chose, so clear all of them
+      // and tell everyone the selections are gone.
+      const hadSelections = [...mahjong.selections.keys()];
+      mahjong.selections.clear();
       this.touch();
       this.broadcast({ t: 'mahjongShuffle', tiles: [...state.tiles], shuffles: state.shuffles });
+      for (const by of hadSelections) {
+        this.broadcast({ t: 'mahjongSelect', by, i: null });
+      }
       return;
     }
 

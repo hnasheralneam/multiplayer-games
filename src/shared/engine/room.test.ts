@@ -78,6 +78,89 @@ describe('room flow', () => {
     expect(publicRoom.players.find((player) => player.name === 'Sam')?.isHost).toBe(false);
   });
 
+  it('re-seats one client that joins twice instead of creating a phantom seat', () => {
+    const room = makeRoom();
+    const client = testClient();
+    room.handleJoin(client, {
+      t: 'join',
+      code: 'K7QP',
+      name: 'Maya',
+      avatar: '🦊',
+      token: 'host-token'
+    });
+    // A duplicate join on the same socket: double submit, retry logic, or a
+    // reconnect path reusing one Client.
+    room.handleJoin(client, { t: 'join', code: 'K7QP', name: 'Maya', avatar: '🦊' });
+
+    expect(room.players.size).toBe(1);
+    expect(room.connectedPlayers()).toBe(1);
+    expect(client.messages.filter((message) => message.t === 'welcome')).toHaveLength(2);
+
+    // Someone else arriving must reach the duplicated socket exactly once.
+    client.messages.length = 0;
+    const guest = testClient();
+    room.handleJoin(guest, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
+    expect(client.messages.filter((message) => message.t === 'room')).toHaveLength(1);
+
+    // Disconnect plus the seat TTL sweep removes the seat completely —
+    // the phantom twin used to survive forever with connected: true.
+    room.disconnect(client);
+    room.disconnect(guest);
+    expect(room.connectedPlayers()).toBe(0);
+    vi.advanceTimersByTime(90_000 + 1);
+    room.sweep(Date.now());
+    expect(room.players.size).toBe(0);
+  });
+
+  it('lets the first joiner claim host when the create token is never presented', () => {
+    const room = makeRoom();
+    expect(room.hostId).toBeNull();
+    const guest = testClient();
+    room.handleJoin(guest, { t: 'join', code: 'K7QP', name: 'Sam', avatar: '🐈' });
+
+    const guestId = room.toPublic().players[0].id;
+    expect(room.hostId).toBe(guestId);
+    expect(room.toPublic().players[0].isHost).toBe(true);
+
+    // The room is usable: the recovered host can start a game.
+    room.handleMessage(guest, { t: 'start' });
+    expect(room.status).toBe('countdown');
+
+    // A late creator with the create token no longer steals the seat.
+    const creator = testClient();
+    room.handleJoin(creator, {
+      t: 'join',
+      code: 'K7QP',
+      name: 'Maya',
+      avatar: '🦊',
+      token: 'host-token'
+    });
+    expect(room.hostId).toBe(guestId);
+    expect(room.players.size).toBe(2);
+  });
+
+  it('flags on their own cooldown without burning the shared reveal window', () => {
+    const { room, host } = startedMineRound(42);
+    const round = room.round!;
+    const hidden: number[] = [];
+    for (let i = 0; i < round.width * round.height; i += 1) {
+      if (!round.revealed.has(i)) hidden.push(i);
+    }
+    expect(hidden.length).toBeGreaterThan(1);
+    const [flagCell, revealCell] = hidden;
+
+    // The round-opening reveal consumed lastActionAt at T.
+    vi.advanceTimersByTime(30);
+    room.handleMessage(host, { t: 'flag', i: flagCell });
+    expect(round.flags.has(flagCell)).toBe(true);
+
+    // T+80: the flag must not have pushed the shared 55 ms window forward,
+    // so the reveal lands even though it is only 50 ms past the flag.
+    vi.advanceTimersByTime(50);
+    room.handleMessage(host, { t: 'reveal', i: revealCell });
+    expect(round.revealed.has(revealCell)).toBe(true);
+  });
+
   it('runs a countdown, starts a round, and reveals cells', () => {
     const room = makeRoom();
     const host = testClient();
@@ -682,6 +765,107 @@ describe('wire traffic', () => {
       };
     }
     expect(table).toEqual(room.toPublic().solitaire);
+  });
+
+  it('carries faceDown on solitaire broadcasts so undo re-buries cards', () => {
+    const { room, host, guest } = playingRoom({ game: 'klondike' });
+    const solitaire = room.solitaire!;
+    // Column 0: a face-down 7♠ under a face-up 6♥; column 4 tops a 7♣.
+    solitaire.state.tableau = [[6, 18], [], [], [], [45], [], []];
+    solitaire.state.faceDown = [1, 0, 0, 0, 0, 0, 0];
+    solitaire.state.stock = [];
+    solitaire.state.waste = [];
+    solitaire.state.foundations = [[], [], [], []];
+
+    let table: PublicSolitaire = room.toPublic().solitaire!;
+    expect(table.faceDown[0]).toBe(1);
+
+    // Move the 6♥ onto the 7♣: the 7♠ flips face-up and both sides agree.
+    room.handleMessage(host, {
+      t: 'solitaire',
+      action: 'move',
+      card: 18,
+      to: { zone: 'tableau', index: 4 }
+    });
+    const forward = guest.messages.find((entry) => entry.t === 'solitaireMove');
+    expect(forward?.t).toBe('solitaireMove');
+    if (forward?.t === 'solitaireMove') {
+      table = {
+        ...applySolitaireMoves(table, forward.moves),
+        faceDown: forward.faceDown ?? table.faceDown,
+        moves: forward.totalMoves,
+        passes: forward.passes,
+        canUndo: forward.canUndo
+      };
+    }
+    expect(room.toPublic().solitaire!.faceDown[0]).toBe(0);
+    expect(table.faceDown[0]).toBe(0);
+
+    vi.advanceTimersByTime(40);
+    guest.messages.length = 0;
+    // Undo: the server restores the buried 7♠ (faceDown 1 again)…
+    room.handleMessage(guest, { t: 'solitaire', action: 'undo' });
+    const undo = guest.messages.find((entry) => entry.t === 'solitaireMove');
+    expect(undo?.t).toBe('solitaireMove');
+    if (undo?.t === 'solitaireMove') {
+      // …while card moves alone can never re-bury a card: the old client
+      // diverged here and rendered the 7♠ face-up forever.
+      const movesOnly = applySolitaireMoves(table, undo.moves);
+      expect(movesOnly.faceDown[0]).toBe(0);
+      table = {
+        ...movesOnly,
+        faceDown: undo.faceDown ?? movesOnly.faceDown,
+        moves: undo.totalMoves,
+        passes: undo.passes,
+        canUndo: undo.canUndo
+      };
+    }
+    expect(room.toPublic().solitaire!.faceDown[0]).toBe(1);
+    // With the faceDown the wire now carries, the client converges exactly.
+    expect(table).toEqual(room.toPublic().solitaire!);
+  });
+
+  it('clears Mahjong picks for everyone when the stack is shuffled', () => {
+    const { room, host, guest } = playingRoom({ game: 'mahjong', mahjongLayout: 'cozy' });
+    const mahjong = room.mahjong!;
+    const tiles = mahjong.state.tiles;
+    const free = freeTileIndices(mahjong.state.layout, tiles);
+    const hostId = room.hostId!;
+    const guestId = [...room.players.keys()].find((id) => id !== hostId)!;
+
+    room.handleMessage(host, { t: 'mahjong', action: 'select', i: free[0] });
+    vi.advanceTimersByTime(40);
+    room.handleMessage(guest, { t: 'mahjong', action: 'select', i: free[1] });
+    expect(room.toPublic().mahjong?.selections).toHaveLength(2);
+
+    // Force a stuck board: keep only the two picked positions, as a
+    // non-matching pair, so the shuffle is the only way out.
+    let x = -1;
+    let y = -1;
+    outer: for (let a = 0; a < tiles.length; a += 1) {
+      for (let b = a + 1; b < tiles.length; b += 1) {
+        if (!tilesMatch(a, b)) {
+          [x, y] = [a, b];
+          break outer;
+        }
+      }
+    }
+    tiles.fill(-1);
+    tiles[free[0]] = x;
+    tiles[free[1]] = y;
+
+    guest.messages.length = 0;
+    room.handleMessage(host, { t: 'mahjong', action: 'shuffle' });
+    expect(room.mahjong?.selections.size).toBe(0);
+    expect(room.toPublic().mahjong?.selections).toEqual([]);
+
+    const shuffle = guest.messages.find((entry) => entry.t === 'mahjongShuffle');
+    expect(shuffle?.t).toBe('mahjongShuffle');
+    const cleared = guest.messages.filter(
+      (entry) => entry.t === 'mahjongSelect' && entry.i === null
+    );
+    expect(cleared).toContainEqual({ t: 'mahjongSelect', by: hostId, i: null });
+    expect(cleared).toContainEqual({ t: 'mahjongSelect', by: guestId, i: null });
   });
 
   it('syncs Mahjong picks and matches without the whole stack', () => {

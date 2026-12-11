@@ -611,6 +611,13 @@ export interface SolitaireMoveMessage {
   passes: number;
   /** The shared history still holds a table to give back. */
   canUndo: boolean;
+  /**
+   * Current face-down count per tableau column. Card positions alone cannot
+   * express a card being re-buried (undo restores face-down cards), so the
+   * server carries the array on every solitaire broadcast and clients apply
+   * it whenever it is present.
+   */
+  faceDown?: number[];
 }
 
 export interface MahjongMatchMessage {
