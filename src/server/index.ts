@@ -278,10 +278,9 @@ app.get('/ws', { websocket: true }, (socket, request) => {
 
   socket.on('message', (raw) => {
     const text = typeof raw === 'string' ? raw : raw.toString();
-    if (text.length > 8192) {
-      client.close(4009, 'too large');
-      return;
-    }
+    // No oversized-message check here: ws enforces maxPayload in bytes
+    // before the handler ever sees the frame (a character count could only
+    // misfire on multi-byte input).
     const message = parseClientMessage(text);
     if (!message) {
       client.send({ t: 'error', code: 'bad_message', message: 'That message did not make sense.' });

@@ -14,8 +14,9 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV TELEMETRY_DB=/data/telemetry.db
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force && mkdir -p /data
+RUN npm ci --omit=dev && npm cache clean --force && mkdir -p /data && chown -R node:node /data
 COPY --from=build /app/dist ./dist
+USER node
 EXPOSE 3000
 # Room history lives here; mount it (or set TELEMETRY_DB=off) to keep it.
 VOLUME ["/data"]
