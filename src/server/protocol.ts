@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ClientMessage } from '../shared/types';
+import type { CreateInput } from './registry';
 
 const settings = z.object({
   game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
@@ -73,4 +74,36 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   const result = schema.safeParse(value);
   if (!result.success) return null;
   return result.data as ClientMessage;
+}
+
+// POST /api/rooms is untrusted HTTP input; the WS path has zod, this one
+// needs it too. Every field is narrowed on its own: a field that fails its
+// shape is dropped so the registry falls back to its default — never NaN
+// (maxPlayers), never a prototype-chain key (preset: "constructor" and
+// friends are not boards).
+const createFields = {
+  game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
+  preset: z.enum(['cozy', 'classic', 'big']),
+  lives: z.number().int(),
+  maxPlayers: z.number().int(),
+  lateJoin: z.boolean(),
+  klondikeDraw: z.union([z.literal(1), z.literal(3)]),
+  mahjongLayout: z.enum(['turtle', 'pyramid', 'cozy'])
+} as const;
+
+export function parseCreateInput(raw: unknown): CreateInput {
+  const source: Record<string, unknown> =
+    raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const input: CreateInput = {};
+  for (const key of Object.keys(createFields) as Array<keyof typeof createFields>) {
+    const value = source[key];
+    if (value === undefined) continue;
+    const result = createFields[key].safeParse(value);
+    if (result.success) {
+      (input as Record<string, unknown>)[key] = result.data;
+    }
+  }
+  return input;
 }

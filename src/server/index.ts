@@ -8,7 +8,7 @@ import type { WebSocket } from 'ws';
 import { normalizeCode, type ServerMessage } from '../shared/types';
 import { defaultDescription, defaultTitle, injectMeta } from './meta';
 import { RoomRegistry, type CreateInput } from './registry';
-import { parseClientMessage } from './protocol';
+import { parseClientMessage, parseCreateInput } from './protocol';
 import { openTelemetry, telemetryFile } from './telemetry';
 import type { Client } from './client';
 
@@ -189,7 +189,7 @@ app.get<{ Params: { code: string } }>('/api/rooms/:code', async (request, reply)
 });
 
 app.post<{ Body: CreateInput }>('/api/rooms', async (request, reply) => {
-  const body = (request.body ?? {}) as CreateInput;
+  const body = parseCreateInput(request.body);
   const result = registry.create(request.ip, body);
   if (!result.ok) {
     if (result.reason === 'rate_limited') {
@@ -257,16 +257,24 @@ app.get('/ws', { websocket: true }, (socket, request) => {
   });
 
   let joined = false;
-  const joinTimeout = setTimeout(() => {
-    if (!joined) {
-      client.send({
-        t: 'error',
-        code: 'not_found',
-        message: 'The connection sat idle too long. Reload to try again.'
-      });
-      socket.close(4000, 'idle');
-    }
-  }, 15_000);
+  let joinTimeout: ReturnType<typeof setTimeout>;
+  // A client still retrying joins (wrong codes, a full room) is not idle:
+  // every join attempt re-arms the timer, so only a socket that goes quiet
+  // for a full window is closed.
+  const armJoinTimeout = () => {
+    clearTimeout(joinTimeout);
+    joinTimeout = setTimeout(() => {
+      if (!joined) {
+        client.send({
+          t: 'error',
+          code: 'not_found',
+          message: 'The connection sat idle too long. Reload to try again.'
+        });
+        socket.close(4000, 'idle');
+      }
+    }, 15_000);
+  };
+  armJoinTimeout();
 
   socket.on('message', (raw) => {
     const text = typeof raw === 'string' ? raw : raw.toString();
@@ -282,6 +290,7 @@ app.get('/ws', { websocket: true }, (socket, request) => {
 
     try {
       if (message.t === 'join') {
+        armJoinTimeout();
         if (!client.roomCode && !allowJoin(client.ip)) {
           client.send({
             t: 'error',
@@ -355,7 +364,17 @@ app.setNotFoundHandler((request, reply) => {
   return reply.code(404).send('Not found');
 });
 
-const sweeper = setInterval(() => registry.sweep(), 30_000);
+const sweeper = setInterval(() => {
+  registry.sweep();
+  // joinAttempts only filters timestamps per IP on access; drop keys that
+  // have gone fully stale so the map cannot grow without bound.
+  const now = Date.now();
+  for (const [ip, times] of joinAttempts) {
+    const recent = times.filter((time) => now - time < 60_000);
+    if (recent.length === 0) joinAttempts.delete(ip);
+    else if (recent.length !== times.length) joinAttempts.set(ip, recent);
+  }
+}, 30_000);
 
 // 20 s keeps a dead connection from idling the room for a full minute on a
 // flaky link; the client's own reconnect backoff is much faster than this.

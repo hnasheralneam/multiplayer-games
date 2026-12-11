@@ -8,6 +8,7 @@ import {
   PRESETS,
   isGameKind,
   isKlondikeDraw,
+  isPreset,
   type GameKind,
   type KlondikeDraw,
   type PresetId,
@@ -50,12 +51,19 @@ export class RoomRegistry {
     if (!this.allowCreate(ip)) return { ok: false, reason: 'rate_limited' };
     if (this.rooms.size >= MAX_ROOMS) return { ok: false, reason: 'too_many_rooms' };
 
+    // `in PRESETS` walks the prototype chain ("constructor", "__proto__",
+    // …), yielding undefined board dimensions; isPreset checks the list.
     const presetId: PresetId =
-      input.preset && input.preset in PRESETS ? (input.preset as PresetId) : 'classic';
+      input.preset && isPreset(input.preset) ? input.preset : 'classic';
     const preset = PRESETS[presetId];
     const game: GameKind = input.game && isGameKind(input.game) ? input.game : 'minesweeper';
     const klondikeDraw: KlondikeDraw =
       input.klondikeDraw && isKlondikeDraw(input.klondikeDraw) ? input.klondikeDraw : 1;
+    // Math.floor("abc") is NaN and survives Math.max/min, turning the room
+    // into an never-full one; only finite input may reach the clamp.
+    const requestedMax = Number.isFinite(input.maxPlayers)
+      ? Math.floor(input.maxPlayers as number)
+      : MAX_PLAYERS;
     const settings: RoomSettings = {
       ...defaultSettings(),
       game,
@@ -67,11 +75,8 @@ export class RoomRegistry {
         input.lives && (LIVES_OPTIONS as readonly number[]).includes(input.lives)
           ? input.lives
           : 2,
-      maxPlayers: Math.max(
-        MIN_PLAYERS,
-        Math.min(MAX_PLAYERS, Math.floor(input.maxPlayers ?? MAX_PLAYERS))
-      ),
-      lateJoin: input.lateJoin ?? true,
+      maxPlayers: Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, requestedMax)),
+      lateJoin: typeof input.lateJoin === 'boolean' ? input.lateJoin : true,
       klondikeDraw
     };
     if (input.mahjongLayout && isMahjongLayout(input.mahjongLayout)) {
