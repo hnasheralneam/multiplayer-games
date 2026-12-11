@@ -1,5 +1,6 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import websocket from '@fastify/websocket';
+import compress from '@fastify/compress';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
@@ -63,6 +64,94 @@ function indexHtml(): string | null {
   return cachedIndex;
 }
 
+// In-memory cache for static files. Every entry is validated against the
+// file's mtime+size on each request, so a rebuild is picked up immediately;
+// hashed assets are immutable and favicon/og/theme-init change rarely, so
+// repeat loads skip readFileSync entirely (one statSync instead of
+// existsSync+statSync+readFileSync).
+interface CachedStatic {
+  mtimeMs: number;
+  size: number;
+  data: Buffer;
+}
+const staticCache = new Map<string, CachedStatic>();
+const STATIC_CACHE_MAX_ENTRIES = 64;
+const STATIC_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+
+/** Strong ETag from mtime+size: changes whenever the file's bytes do. */
+function staticEtag(mtimeMs: number, size: number): string {
+  return `"${Math.round(mtimeMs).toString(36)}-${size.toString(36)}"`;
+}
+
+function readStaticCached(filePath: string, mtimeMs: number, size: number): Buffer | null {
+  const cached = staticCache.get(filePath);
+  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.data;
+  try {
+    const data = readFileSync(filePath);
+    if (size <= STATIC_CACHE_MAX_BYTES) {
+      if (staticCache.size >= STATIC_CACHE_MAX_ENTRIES) {
+        const oldest = staticCache.keys().next();
+        if (!oldest.done) staticCache.delete(oldest.value);
+      }
+      staticCache.set(filePath, { mtimeMs, size, data });
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function sendFile(reply: FastifyReply, filePath: string, cache: string): void {
+  let mtimeMs: number;
+  let size: number;
+  try {
+    const stats = statSync(filePath);
+    if (!stats.isFile()) {
+      reply.code(404).send('Not found');
+      return;
+    }
+    mtimeMs = stats.mtimeMs;
+    size = stats.size;
+  } catch {
+    reply.code(404).send('Not found');
+    return;
+  }
+
+  const etag = staticEtag(mtimeMs, size);
+  reply
+    .header('ETag', etag)
+    .header('Last-Modified', new Date(mtimeMs).toUTCString())
+    .header('Cache-Control', cache);
+
+  // Conditional requests: 304 without a body.
+  const ifNoneMatch = reply.request.headers['if-none-match'];
+  if (
+    typeof ifNoneMatch === 'string' &&
+    ifNoneMatch
+      .split(',')
+      .some((candidate) => candidate.trim() === etag || candidate.trim() === `W/${etag}`)
+  ) {
+    reply.code(304).send();
+    return;
+  }
+  const ifModifiedSince = reply.request.headers['if-modified-since'];
+  if (typeof ifModifiedSince === 'string') {
+    const since = Date.parse(ifModifiedSince);
+    if (!Number.isNaN(since) && Math.floor(mtimeMs / 1000) * 1000 <= since) {
+      reply.code(304).send();
+      return;
+    }
+  }
+
+  const data = readStaticCached(filePath, mtimeMs, size);
+  if (!data) {
+    reply.code(404).send('Not found');
+    return;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  reply.header('Content-Type', MIME[ext] ?? 'application/octet-stream').send(data);
+}
+
 const devFallback = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -85,18 +174,6 @@ function sendApp(reply: FastifyReply, meta: Parameters<typeof injectMeta>[1] = {
     .header('Cache-Control', 'no-store')
     .type('text/html; charset=utf-8')
     .send(html ? injectMeta(html, meta) : devFallback);
-}
-
-function sendFile(reply: FastifyReply, filePath: string, cache: string): void {
-  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
-    reply.code(404).send('Not found');
-    return;
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  reply
-    .header('Content-Type', MIME[ext] ?? 'application/octet-stream')
-    .header('Cache-Control', cache)
-    .send(readFileSync(filePath));
 }
 
 function lanAddress(): string | null {
@@ -133,6 +210,17 @@ const app = Fastify({
 });
 
 await app.register(websocket, { options: { maxPayload: 8192 } });
+// Registered before the routes and the onSend header hook: it compresses
+// compressible payloads (skipping websocket upgrades, already-encoded types,
+// and short responses) while the hook below still adds CSP/security headers.
+// The default syncThreshold scales down with CPU count (4 KB on many-core
+// hosts), which pushes large payloads through @fastify/compress's stream
+// path — and fastify 5.12 double-sends `undefined` for async handlers whose
+// stream reply has not flushed yet, yielding empty bodies. Every file this
+// server serves is under 2 MB, so compressing synchronously keeps bodies
+// intact; the CPU cost is paid once per asset per fresh client, and hashed
+// assets are immutable-cached by browsers anyway.
+await app.register(compress, { syncThreshold: 2 * 1024 * 1024 });
 
 app.addHook('onSend', async (request, reply, payload) => {
   reply.header('X-Content-Type-Options', 'nosniff');
@@ -241,6 +329,11 @@ app.get('/ws', { websocket: true }, (socket, request) => {
     joinedAt: Date.now(),
     send(message: ServerMessage) {
       if (socket.readyState === 1) socket.send(JSON.stringify(message));
+    },
+    sendText(text: string) {
+      // Fast path used by room.broadcast: the engine stringifies each
+      // message once no matter how many recipients it has.
+      if (socket.readyState === 1) socket.send(text);
     },
     close(code = 1000, reason = '') {
       try {
