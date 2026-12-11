@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A real-time game table for the same room: Minesweeper, Sudoku, Klondike, and FreeCell.",
+  "description": "A real-time game table for the same room: Minesweeper, Sudoku, Klondike, FreeCell, and Mahjongg.",
   "scripts": {
     "dev": "concurrently -k -n server,web -c cyan,magenta \"tsx watch src/server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build && tsup src/server/index.ts --format esm --out-dir dist/server --clean --sourcemap",

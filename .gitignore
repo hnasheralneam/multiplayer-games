@@ -6,3 +6,4 @@ data
 .DS_Store
 .chrome*
 shot-*.png
+.shots/
