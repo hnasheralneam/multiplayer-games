@@ -161,14 +161,14 @@ export const MahjongBoard = memo(function MahjongBoard({
     onSelect(index);
   };
 
-  const tileStyle = (pos: MahjongTilePos, isSelected: boolean): CSSProperties => {
+  const tileStyle = (pos: MahjongTilePos): CSSProperties => {
     const shift = (maxLayer - pos.l) * DEPTH_RATIO;
     const xUnits = shift + pos.x / 2;
     const yUnits = shift + (pos.y / 2) * TILE_RATIO;
     return {
       left: `${(xUnits / totalW) * 100}%`,
       top: `${(yUnits / totalH) * 100}%`,
-      zIndex: pos.l * 1000 + (isSelected ? 950 : pos.y * 64 + pos.x)
+      zIndex: pos.l * 1000 + pos.y * 64 + pos.x
     };
   };
 
@@ -211,7 +211,7 @@ export const MahjongBoard = memo(function MahjongBoard({
               isSelected && 'mj-tile-selected',
               shakeIndex === index && 'mj-tile-shake'
             )}
-            style={tileStyle(pos, isSelected)}
+            style={tileStyle(pos)}
             data-index={index}
             onClick={() => clickTile(index)}
             disabled={disabled}
@@ -224,7 +224,7 @@ export const MahjongBoard = memo(function MahjongBoard({
               <span className="mj-tile-select-outlines" aria-hidden="true">
                 {selectors.map((selector, ring) => {
 
-                  const inset = 1 + ring * 5;
+                  const inset = ring * 5;
                   return (
                     <span
                       key={selector.id}
@@ -232,7 +232,7 @@ export const MahjongBoard = memo(function MahjongBoard({
                       style={{
                         borderColor: selector.color,
                         inset: `${inset}px`,
-                        borderRadius: Math.max(3, 7 - inset)
+                        borderRadius: 0
                       }}
                     />
                   );

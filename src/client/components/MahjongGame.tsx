@@ -114,12 +114,6 @@ export function MahjongGame({
             </HudMode>
           </>
         }
-        center={
-          <span className="hud-progress" aria-live="polite">
-            <strong>{matched}</strong>
-            <span>/{total} matched</span>
-          </span>
-        }
         right={
           <>
             <span className="hud-meta">
@@ -170,12 +164,8 @@ export function MahjongGame({
         <aside className="mahjong-side" aria-label="Mahjongg stats and help">
           <div className="mahjong-side-stats">
             <div>
-              <span>Open pairs</span>
+              <span>Pairs</span>
               <strong>{openMatches}</strong>
-            </div>
-            <div>
-              <span>Left</span>
-              <strong>{left}</strong>
             </div>
             <div>
               <span>Matched</span>
