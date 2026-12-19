@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  BOARD_SHAPES,
   GAME_META,
   GAME_ORDER,
   KLONDIKE_DRAW_OPTIONS,
@@ -8,6 +9,7 @@ import {
   SUDOKU_DIFFICULTIES,
   SUDOKU_DIFFICULTY_IDS,
   isSolitaireVariant,
+  type BoardShape,
   type GameKind,
   type KlondikeDraw,
   type MahjongLayout,
@@ -21,7 +23,7 @@ import { MAHJONG_LAYOUTS, MAHJONG_LAYOUT_IDS, mahjongTileTotal } from '../../sha
 import { InvitePanel } from './InvitePanel';
 import { Avatar } from './ui';
 import { GameIcon } from './GameIcon';
-import { IconCrown, IconGear } from './icons';
+import { IconCopy, IconCrown, IconGear, IconPencil } from './icons';
 
 type MobileTab = 'players' | 'invite' | 'game';
 
@@ -33,6 +35,7 @@ export function Lobby({
   onSettings,
   onProfile,
   onSettingsChange,
+  onCopyCode,
   solo
 }: {
   room: PublicRoom;
@@ -42,13 +45,18 @@ export function Lobby({
   onSettings: () => void;
   onProfile: () => void;
   onSettingsChange: (settings: RoomSettings) => void;
+  onCopyCode?: () => void;
   solo?: boolean;
 }) {
-  const [mobileTab, setMobileTab] = useState<MobileTab>('players');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('game');
 
   const isHost = room.hostId === you.id;
   const host = room.players.find((player) => player.isHost);
-  const roomName = host ? `${host.name}'s room` : `Room ${room.code}`;
+  const roomName = solo
+    ? 'Solo table'
+    : host
+      ? `${host.name}'s room`
+      : `Room ${room.code}`;
   const openSeats = Math.max(0, room.settings.maxPlayers - room.players.length);
   const emptyShown = solo ? 0 : Math.min(openSeats, 2);
   const game = room.settings.game;
@@ -66,23 +74,11 @@ export function Lobby({
   const duoWaiting = duo && (friendMissing || friendOffline);
   const startDisabled = !connected || room.players.length === 0 || (duo && connectedCount < 2);
 
-  const hostHeading = duo
+  const hostHeading = duo && duoWaiting
     ? friendMissing
       ? 'Waiting for your friend.'
-      : friendOffline
-        ? 'Your friend dropped.'
-        : 'Both seats are in.'
-    : solitaire || mahjong
-      ? room.players.length > 1
-        ? 'One table, no turns.'
-        : 'A solo deal?'
-      : room.players.length > 1
-        ? sudoku
-          ? 'Solve it together.'
-          : 'Start when everyone is here.'
-        : sudoku
-          ? 'Solo sudoku?'
-          : 'Solo board?';
+      : 'Your friend dropped.'
+    : gameMeta.label;
   const startLabel = duo && duoWaiting
     ? 'Waiting for friend'
     : solitaire || mahjong
@@ -101,7 +97,7 @@ export function Lobby({
         ? '8 columns · 4 free cells'
         : mahjong
           ? `${mahjongTileTotal(room.settings.mahjongLayout)} tiles · ${MAHJONG_LAYOUTS[room.settings.mahjongLayout].label.toLowerCase()} stack`
-          : `${room.settings.mines} mines · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`;
+          : `${room.settings.boardShape === 'hex' ? 'Hex · ' : ''}${room.settings.mines} mines · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`;
 
   const changeGame = (next: GameKind) => {
     if (!isHost || next === game) return;
@@ -117,6 +113,10 @@ export function Lobby({
       height: chosen.height,
       mines: chosen.mines
     });
+  };
+
+  const changeBoardShape = (boardShape: BoardShape) => {
+    onSettingsChange({ ...room.settings, boardShape });
   };
 
   const changeDifficulty = (next: SudokuDifficulty) => {
@@ -161,7 +161,6 @@ export function Lobby({
   );
 
   const tabs: Array<{ id: MobileTab; label: string }> = [
-    { id: 'players', label: 'Players' },
     ...(solo ? [] : [{ id: 'invite', label: 'Invite' } as const]),
     { id: 'game', label: 'Game' }
   ];
@@ -170,98 +169,96 @@ export function Lobby({
     <div className="lobby" data-mobile-tab={mobileTab}>
       <div className="lobby-head">
         <h1>{roomName}</h1>
-
-        {you.role === 'player' && (
-          <button type="button" className="identity-chip" onClick={onProfile}>
-            <Avatar avatar={you.avatar} color={you.color} size={28} />
-            <strong>{you.name}</strong>
-            <span className="identity-chip-change">Change</span>
-          </button>
-        )}
+        {!solo &&
+          (onCopyCode ? (
+            <button
+              type="button"
+              className="room-code lobby-code"
+              onClick={onCopyCode}
+              aria-label={`Copy room code ${room.code}`}
+            >
+              <span>ROOM</span>
+              <strong>{room.code}</strong>
+              <IconCopy size={14} />
+            </button>
+          ) : (
+            <span className="room-code lobby-code" aria-label={`Room code ${room.code}`}>
+              <span>ROOM</span>
+              <strong>{room.code}</strong>
+            </span>
+          ))}
       </div>
 
-      {switcher('lobby-switcher-top')}
+      <div className="lobby-players-row" aria-label="Players in this room">
+        {room.players.map((player) => {
+          const self = player.id === you.id;
+          const content = (
+            <>
+              <Avatar
+                avatar={player.avatar}
+                color={player.color}
+                size={32}
+                connected={player.connected}
+              />
+              <span className="lobby-player-name">{player.name}</span>
+              {self && <em className="lobby-player-you">you</em>}
+              {player.isHost && (
+                <span className="player-chip-host" title="Host">
+                  <IconCrown size={14} />
+                </span>
+              )}
+              {self && (
+                <span className="lobby-player-edit" aria-hidden="true">
+                  <IconPencil size={13} />
+                </span>
+              )}
+            </>
+          );
+          return self ? (
+            <button
+              type="button"
+              className="lobby-player-pill lobby-player-pill-self"
+              key={player.id}
+              onClick={onProfile}
+              title="Edit your name and avatar"
+              aria-label="Edit your name and avatar"
+            >
+              {content}
+            </button>
+          ) : (
+            <div className="lobby-player-pill" key={player.id}>
+              {content}
+            </div>
+          );
+        })}
 
-      <div className="lobby-tabs" role="tablist" aria-label="Lobby sections">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === tab.id}
-            className={mobileTab === tab.id ? 'lobby-tab-on' : ''}
-            onClick={() => setMobileTab(tab.id)}
-          >
-            {tab.label}
-          </button>
+        {Array.from({ length: emptyShown }, (_, index) => (
+          <div className="lobby-player-pill lobby-player-pill-empty" key={`empty-${index}`}>
+            <span>Open seat</span>
+          </div>
         ))}
       </div>
 
+      {tabs.length > 1 && (
+        <div className="lobby-tabs" role="tablist" aria-label="Lobby sections">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === tab.id}
+              className={mobileTab === tab.id ? 'lobby-tab-on' : ''}
+              onClick={() => setMobileTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="lobby-columns">
-        <div className="lobby-main">
-          <section className="panel players-panel lobby-pane-players">
-            <div className="panel-head">
-              <h2>Players</h2>
-            </div>
-
-            <div className="player-grid">
-              {room.players.map((player) => {
-                const self = player.id === you.id;
-                const content = (
-                  <>
-                    <Avatar
-                      avatar={player.avatar}
-                      color={player.color}
-                      size={40}
-                      connected={player.connected}
-                    />
-                    <span className="player-chip-copy">
-                      <span className="player-chip-name">
-                        {player.name}
-                        {self && <em>you</em>}
-                      </span>
-                    </span>
-                    {player.isHost && (
-                      <span className="player-chip-host" title="Host">
-                        <IconCrown size={14} />
-                      </span>
-                    )}
-                  </>
-                );
-                return self ? (
-                  <button
-                    type="button"
-                    className="player-chip player-chip-self"
-                    key={player.id}
-                    onClick={onProfile}
-                    title="Edit your name and avatar"
-                    aria-label="Edit your name and avatar"
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <div className="player-chip" key={player.id}>
-                    {content}
-                  </div>
-                );
-              })}
-
-              {Array.from({ length: emptyShown }, (_, index) => (
-                <div className="player-chip player-chip-empty" key={`empty-${index}`}>
-                  <span className="player-chip-copy">
-                    <span className="player-chip-name">Open seat</span>
-                  </span>
-                </div>
-              ))}
-
-            </div>
-          </section>
-
-          {!solo && (
-            <div className="lobby-pane-invite">
-              <InvitePanel room={room} />
-            </div>
-          )}
+        <div className="panel lobby-games lobby-pane-players">
+          {switcher('lobby-switcher-vertical')}
         </div>
 
         <aside className="lobby-side lobby-pane-game">
@@ -270,7 +267,12 @@ export function Lobby({
           <section className="panel start-panel">
             {isHost ? (
               <>
-                <h2>{hostHeading}</h2>
+                <div className="start-panel-head">
+                  <h2>{hostHeading}</h2>
+                  {!(duo && duoWaiting) && (
+                    <p className="start-panel-blurb">{gameMeta.blurb}</p>
+                  )}
+                </div>
 
                 <div className="quick-settings">
                   {sudoku ? (
@@ -339,29 +341,49 @@ export function Lobby({
                       </div>
                     </div>
                   ) : !solitaire ? (
-                    <div className="quick-setting">
-                      <span className="quick-setting-label">Game size</span>
-                      <div className="quick-sizes" role="group" aria-label="Game size">
-                        {PRESET_IDS.map((id) => {
-                          const preset = PRESETS[id];
-                          return (
+                    <>
+                      <div className="quick-setting">
+                        <span className="quick-setting-label">Shape</span>
+                        <div className="quick-sizes" role="group" aria-label="Board shape">
+                          {BOARD_SHAPES.map((shape) => (
                             <button
-                              key={id}
+                              key={shape}
                               type="button"
-                              className={`quick-size ${room.settings.preset === id ? 'quick-size-on' : ''}`}
-                              onClick={() => changePreset(id)}
-                              aria-pressed={room.settings.preset === id}
+                              className={`quick-size ${room.settings.boardShape === shape ? 'quick-size-on' : ''}`}
+                              onClick={() => changeBoardShape(shape)}
+                              aria-pressed={room.settings.boardShape === shape}
                               disabled={!connected}
                             >
-                              <strong>{preset.label}</strong>
-                              <span>
-                                {preset.width}×{preset.height}
-                              </span>
+                              <strong>{shape === 'hex' ? 'Hex' : 'Square'}</strong>
+                              <span>{shape === 'hex' ? '6 neighbors' : '8 neighbors'}</span>
                             </button>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                      <div className="quick-setting">
+                        <span className="quick-setting-label">Game size</span>
+                        <div className="quick-sizes" role="group" aria-label="Game size">
+                          {PRESET_IDS.map((id) => {
+                            const preset = PRESETS[id];
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                className={`quick-size ${room.settings.preset === id ? 'quick-size-on' : ''}`}
+                                onClick={() => changePreset(id)}
+                                aria-pressed={room.settings.preset === id}
+                                disabled={!connected}
+                              >
+                                <strong>{preset.label}</strong>
+                                <span>
+                                  {preset.width}×{preset.height}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
                   ) : null}
 
                   {!solo && (
@@ -416,6 +438,12 @@ export function Lobby({
         </aside>
       </div>
 
+      {!solo && (
+        <div className="lobby-pane-invite lobby-invite-bottom">
+          <InvitePanel room={room} />
+        </div>
+      )}
+
       {isHost && (!duo || connectedCount === 2) && (
         <div className="mobile-start-bar">
           <span>
@@ -425,7 +453,7 @@ export function Lobby({
                 ? `${gameMeta.label} · ${MAHJONG_LAYOUTS[room.settings.mahjongLayout].label}`
                 : sudoku
                   ? `Sudoku · ${difficulty.label}`
-                  : `${presetLabel} · ${room.settings.width}×${room.settings.height}`}
+                  : `${presetLabel}${room.settings.boardShape === 'hex' ? ' Hex' : ''} · ${room.settings.width}×${room.settings.height}`}
           </span>
           <button className="button button-primary" onClick={onStart} disabled={startDisabled}>
             {startLabel}

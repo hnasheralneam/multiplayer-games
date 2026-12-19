@@ -303,7 +303,7 @@ export function RoomPage({ code }: { code: string }) {
     if (spectateFallback.current) return;
     spectateFallback.current = true;
     setJoining(true);
-    notify('This room is full — you are watching until a seat opens.');
+    notify('This room is full. You are watching until a seat opens.');
     connect({ name: profile.name, avatar: profile.avatar, spectate: true });
   }, [state.joined, state.fatal, state.joinError, connect, profile, notify]);
 
@@ -417,6 +417,7 @@ export function RoomPage({ code }: { code: string }) {
         t: 'settings',
         game: next.game,
         preset: next.preset,
+        boardShape: next.boardShape,
         lives: next.lives,
         maxPlayers: next.maxPlayers,
         lateJoin: next.lateJoin,
@@ -430,7 +431,7 @@ export function RoomPage({ code }: { code: string }) {
 
   const copyCode = useCallback(async () => {
     const ok = await copyText(code);
-    notify(ok ? `Code ${code} copied.` : `Copy failed — the code is ${code}.`);
+    notify(ok ? `Code ${code} copied.` : `Copy failed. The code is ${code}.`);
   }, [code, notify]);
 
   const closeRoom = useCallback(() => {
@@ -483,6 +484,7 @@ export function RoomPage({ code }: { code: string }) {
           onSettings={openSettingsSheet}
           onProfile={openProfileModal}
           onSettingsChange={applySettings}
+          onCopyCode={() => void copyCode()}
           solo={Boolean(solo)}
         />
       ) : room.status === 'countdown' ? (
@@ -580,7 +582,7 @@ export function RoomPage({ code }: { code: string }) {
 
         {!online && !solo && (
           <div className="offline-banner" role="alert">
-            You're offline. The board is safe — we'll reconnect you.
+            You're offline. The board is safe, we'll reconnect you.
           </div>
         )}
         {online && state.connection !== 'open' && (
@@ -659,7 +661,7 @@ export function RoomPage({ code }: { code: string }) {
         <Modal open={endOpen} onClose={closeEndDialog} title="End this game?">
           <div className="confirm-body">
             <p>
-              Everyone goes back to the lobby and this board is discarded — the round doesn't
+              Everyone goes back to the lobby and this board is discarded. The round doesn't
               count for anything.
             </p>
             <div className="settings-actions">

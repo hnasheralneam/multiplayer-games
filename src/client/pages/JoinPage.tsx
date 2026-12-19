@@ -47,8 +47,8 @@ export function JoinPage() {
           </span>
           <h1>Join a room</h1>
           <p className="join-lede">
-            Type the four characters from the host’s screen. Or paste the link they sent you —
-            that works too.
+            Type the four characters from the host’s screen, or paste the link they sent you.
+            That works too.
           </p>
 
           <form onSubmit={submit} className="join-form">

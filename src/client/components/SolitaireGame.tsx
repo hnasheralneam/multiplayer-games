@@ -118,7 +118,7 @@ export function SolitaireGame({
         center={
           <span className="hud-progress" aria-live="polite">
             <strong>{home}</strong>
-            <span>/ 52 home</span>
+            <span>/52 home</span>
             {solitaire.moves > 0 && <em>{solitaire.moves} moves</em>}
           </span>
         }
@@ -177,7 +177,7 @@ export function SolitaireGame({
         <aside className="solitaire-side" aria-label="Solitaire help">
           <span className="solitaire-side-kicker">How to move</span>
           <p className="solitaire-help">
-            Drag a card — or a run — where it goes. Double-tap a card to send it straight to its
+            Drag a card (or a run) where it goes. Double-tap a card to send it straight to its
             foundation. Safe cards climb up on their own.
           </p>
           <div className="solitaire-legend">
@@ -204,7 +204,7 @@ export function SolitaireGame({
               {solverStatus === 'unsolvable' && <StatusPill tone="live">Stuck</StatusPill>}
               {solverStatus === 'checking' && <StatusPill tone="neutral">Checking…</StatusPill>}
               {solverStatus === 'unsure' && <StatusPill tone="neutral">Unsure</StatusPill>}
-              {solverStatus === 'idle' && <StatusPill tone="neutral">—</StatusPill>}
+              {solverStatus === 'idle' && <StatusPill tone="neutral">Idle</StatusPill>}
             </div>
           </div>
           <p className="solitaire-help solitaire-help-shared">

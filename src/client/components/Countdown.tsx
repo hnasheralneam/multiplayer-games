@@ -79,7 +79,7 @@ export function Countdown({
                 ? `${GAME_META[room.settings.game].label} · one shared table${room.settings.game === 'klondike' ? ` · draw ${room.settings.klondikeDraw}` : ' · all cards face up'}`
                 : mahjong
                   ? `Mahjongg · ${mahjongLayout.label} · ${mahjongTileTotal(room.settings.mahjongLayout)} tiles`
-                  : `${presetLabel} · ${room.settings.width}×${room.settings.height} · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`}
+                  : `${presetLabel}${room.settings.boardShape === 'hex' ? ' Hex' : ''} · ${room.settings.width}×${room.settings.height} · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`}
           </span>
           <div className="countdown-players">
             {room.players.map((player) => (
@@ -111,7 +111,7 @@ export function Countdown({
                 <span>
                   <GameIcon game="mahjong" size={16} /> Tap two matching free tiles
                 </span>
-                <span>Edge tiles only — clear it together</span>
+                <span>Edge tiles only. Clear it together</span>
               </>
             ) : (
               <>

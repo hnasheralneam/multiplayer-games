@@ -29,6 +29,8 @@ export const PRESETS = {
 
 export type PresetId = keyof typeof PRESETS;
 export const PRESET_IDS = Object.keys(PRESETS) as PresetId[];
+export const BOARD_SHAPES = ['square', 'hex'] as const;
+export type BoardShape = (typeof BOARD_SHAPES)[number];
 export const LIVES_OPTIONS = [1, 2, 3, 5] as const;
 
 export const SOLITAIRE_VARIANTS = ['klondike', 'freecell'] as const;
@@ -162,6 +164,10 @@ export function isPreset(value: string): value is PresetId {
   return (PRESET_IDS as string[]).includes(value);
 }
 
+export function isBoardShape(value: string): value is BoardShape {
+  return (BOARD_SHAPES as readonly string[]).includes(value);
+}
+
 export function isAvatar(value: string): value is Avatar {
   return (AVATARS as readonly string[]).includes(value);
 }
@@ -196,6 +202,7 @@ export function codeIsValid(code: string): boolean {
 export interface RoomSettings {
   game: GameKind;
   preset: PresetId;
+  boardShape: BoardShape;
   width: number;
   height: number;
   mines: number;
@@ -233,6 +240,7 @@ export interface PublicRound {
   id: string;
   startedAt: number;
   endedAt?: number;
+  shape: BoardShape;
   width: number;
   height: number;
   mines: number;
@@ -255,6 +263,7 @@ export interface PlayerStats {
 
 export interface RoundResult {
   game: 'minesweeper';
+  shape?: BoardShape;
   result: 'won' | 'lost';
   endedAt: number;
   durationMs: number;
@@ -444,6 +453,7 @@ export interface SettingsMessage {
   t: 'settings';
   game: GameKind;
   preset: PresetId;
+  boardShape?: BoardShape;
   lives: number;
   maxPlayers: number;
   lateJoin: boolean;

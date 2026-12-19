@@ -19,8 +19,10 @@ import {
   PLAYER_COLORS,
   PRESETS,
   SUDOKU_DIFFICULTY_IDS,
+  isBoardShape,
   isSolitaireVariant,
   type Avatar,
+  type BoardShape,
   type ClientMessage,
   type ErrorCode,
   type GameKind,
@@ -176,6 +178,7 @@ interface Round {
   seed: number;
   startedAt: number;
   endedAt?: number;
+  shape: BoardShape;
   width: number;
   height: number;
   mines: number;
@@ -193,6 +196,7 @@ export function defaultSettings(): RoomSettings {
   return {
     game: 'minesweeper',
     preset: 'classic',
+    boardShape: 'square',
     width: preset.width,
     height: preset.height,
     mines: preset.mines,
@@ -267,6 +271,7 @@ function roundDetails(settings: RoomSettings): Record<string, string | number> {
     default:
       return {
         preset: settings.preset,
+        shape: settings.boardShape,
         width: settings.width,
         height: settings.height,
         mines: settings.mines,
@@ -381,6 +386,7 @@ export class Room {
         id: this.round.id,
         startedAt: this.round.startedAt,
         endedAt: this.round.endedAt,
+        shape: this.round.shape,
         width: this.round.width,
         height: this.round.height,
         mines: this.round.mines,
@@ -850,6 +856,11 @@ export class Room {
       this.error(client, 'bad_message', 'That board does not exist.');
       return;
     }
+    const boardShape = message.boardShape ?? this.settings.boardShape;
+    if (!isBoardShape(boardShape)) {
+      this.error(client, 'bad_message', 'That board shape is not supported.');
+      return;
+    }
 
     const player = this.playerFor(client);
     if (player) {
@@ -860,6 +871,7 @@ export class Room {
     this.settings = {
       game: message.game,
       preset: message.preset,
+      boardShape,
       width: preset.width,
       height: preset.height,
       mines: preset.mines,
@@ -959,11 +971,12 @@ export class Room {
       this.sudoku = null;
       this.solitaire = null;
     } else {
-      const { width, height, mines, lives } = this.settings;
+      const { width, height, mines, lives, boardShape } = this.settings;
       this.round = {
         id: newId(),
         seed: randInt(0, 2 ** 31 - 1),
         startedAt: now,
+        shape: boardShape,
         width,
         height,
         mines,
@@ -1051,7 +1064,7 @@ export class Room {
     }
 
     if (!round.firstClickDone) {
-      const exclude = new Set<number>([i, ...neighbors(i, round.width, round.height)]);
+      const exclude = new Set<number>([i, ...neighbors(i, round.width, round.height, round.shape)]);
       round.minesSet = placeMines(round.width, round.height, round.mines, round.seed, exclude);
       round.firstClickDone = true;
     }
@@ -1061,6 +1074,7 @@ export class Room {
       {
         width: round.width,
         height: round.height,
+        shape: round.shape,
         mines: round.minesSet,
         revealed: round.revealed,
         flags: round.flags
@@ -1136,7 +1150,7 @@ export class Room {
     if (!Number.isInteger(i) || i < 0 || i >= round.width * round.height) return;
     const n = round.revealed.get(i);
     if (n === undefined || n <= 0) return;
-    const around = neighbors(i, round.width, round.height);
+    const around = neighbors(i, round.width, round.height, round.shape);
     const accounted = around.filter((index) => mineAccounted(index, round.revealed, round.flags)).length;
     if (accounted !== n) return;
 
@@ -1148,6 +1162,7 @@ export class Room {
         {
           width: round.width,
           height: round.height,
+          shape: round.shape,
           mines: round.minesSet,
           revealed: round.revealed,
           flags: round.flags
@@ -1204,7 +1219,7 @@ export class Room {
     if (!Number.isInteger(i) || i < 0 || i >= round.width * round.height) return;
     const n = round.revealed.get(i);
     if (n === undefined) return;
-    const around = neighbors(i, round.width, round.height);
+    const around = neighbors(i, round.width, round.height, round.shape);
     const accounted = around.filter((index) => mineAccounted(index, round.revealed, round.flags)).length;
     const hidden = around.filter((index) => !round.revealed.has(index) && !round.flags.has(index));
     if (hidden.length === 0 || n - accounted !== hidden.length) return;
@@ -1259,6 +1274,7 @@ export class Room {
     this.mahjong = null;
     this.lastResult = {
       game: 'minesweeper',
+      shape: round.shape,
       result,
       endedAt: now,
       durationMs: now - round.startedAt,

@@ -1,0 +1,424 @@
+/* ==========================================================================
+   Memory (Concentration): scoped .mem-* styles
+   Uses the shared design tokens from styles.css for light & dark themes.
+   ========================================================================== */
+
+.mem-game {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.mem-game-final .mem-board {
+  opacity: 0.92;
+}
+
+/* Strip above board: live leaderboard + cooldown status */
+.mem-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.mem-scores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mem-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: var(--text);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.mem-score-pill-self {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.mem-score-pill-cooldown {
+  border-color: var(--danger);
+}
+
+.mem-score-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.mem-score-name {
+  font-weight: 600;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mem-score-val {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mem-score-meta {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mem-score-streak {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Per-player cooldown status pill */
+.mem-cooldown-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 999px;
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mem-cooldown-track {
+  width: 68px;
+  height: 5px;
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mem-cooldown-fill {
+  height: 100%;
+  background: var(--danger);
+  border-radius: 999px;
+  transform-origin: left center;
+  transition: transform 80ms linear;
+}
+
+.mem-hint {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+/* Board stage */
+.mem-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  min-height: 260px;
+}
+
+.mem-board-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.mem-board {
+  --mem-cols: 6;
+  --mem-rows: 6;
+  --mem-gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(var(--mem-cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--mem-rows), minmax(0, 1fr));
+  gap: var(--mem-gap);
+  width: 100%;
+  position: relative;
+  perspective: 1000px;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.mem-board-dense {
+  --mem-gap: 6px;
+}
+
+.mem-board-ultra {
+  --mem-gap: 5px;
+}
+
+/* Individual flip card */
+.mem-card {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: var(--radius-sm);
+}
+
+.mem-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mem-card:disabled {
+  cursor: default;
+}
+
+.mem-card-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--radius-sm);
+}
+
+.mem-card-flipped .mem-card-inner,
+.mem-card-matched .mem-card-inner {
+  transform: rotateY(180deg);
+}
+
+.mem-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, opacity 200ms ease;
+}
+
+/* Face-down card back */
+.mem-face-back {
+  background:
+    radial-gradient(circle at 28% 28%, var(--surface) 0 1.5px, transparent 1.6px) 0 0 / 12px 12px,
+    var(--surface-2);
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--line-strong) 55%, transparent);
+}
+
+.mem-card:not(:disabled):not(.mem-card-flipped):not(.mem-card-matched):hover .mem-face-back {
+  background:
+    radial-gradient(circle at 28% 28%, var(--surface) 0 1.5px, transparent 1.6px) 0 0 / 12px 12px,
+    var(--tile-hover, var(--line));
+  border-color: var(--text-faint);
+  transform: translateY(-1px);
+}
+
+.mem-card:not(:disabled):not(.mem-card-flipped):not(.mem-card-matched):active .mem-face-back {
+  transform: translateY(0);
+}
+
+.mem-card-back-mark {
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+  opacity: 0.7;
+}
+
+/* Face-up card front */
+.mem-face-front {
+  transform: rotateY(180deg);
+  background: var(--surface);
+  border: 2px solid var(--mem-owner, var(--line-strong));
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.14);
+}
+
+.mem-card-self .mem-face-front {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--mem-owner, var(--accent)) 28%, transparent),
+    0 6px 14px -6px rgba(0, 0, 0, 0.2);
+}
+
+.mem-card-other .mem-face-front {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mem-owner, var(--accent)) 24%, transparent),
+    0 4px 10px -5px rgba(0, 0, 0, 0.18);
+}
+
+.mem-card-mismatch .mem-face-front {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  animation: mem-mismatch-pulse 320ms ease-out;
+}
+
+.mem-card-matched .mem-face-front {
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--mem-owner, var(--success)) 55%, var(--line));
+  box-shadow: none;
+  opacity: 0.62;
+}
+
+.mem-glyph {
+  font-size: clamp(1.1rem, 2.8vw, 2.4rem);
+  line-height: 1;
+  display: inline-block;
+  filter: saturate(1.04);
+}
+
+.mem-board-dense .mem-glyph {
+  font-size: clamp(0.95rem, 2.2vw, 1.9rem);
+}
+
+.mem-board-ultra .mem-glyph {
+  font-size: clamp(0.85rem, 1.8vw, 1.6rem);
+}
+
+/* Corner owner badge (tiny dot for other players' flipped cards or matched cards) */
+.mem-owner-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--surface);
+  background: var(--mem-owner, var(--accent));
+  pointer-events: none;
+}
+
+.mem-board-ultra .mem-owner-dot {
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+}
+
+/* Matched check mark in bottom-right corner */
+.mem-matched-check {
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--mem-owner, var(--success));
+  pointer-events: none;
+}
+
+/* Per-card mismatch cooldown progress bar */
+.mem-card-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mem-card-timer-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--danger);
+  transform-origin: left center;
+}
+
+/* Overlay for resuming / finished */
+.mem-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(2px);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.mem-overlay-done {
+  background: color-mix(in srgb, var(--bg) 48%, transparent);
+}
+
+@keyframes mem-mismatch-pulse {
+  0% {
+    transform: rotateY(180deg) scale(1);
+  }
+  40% {
+    transform: rotateY(180deg) scale(0.95);
+  }
+  100% {
+    transform: rotateY(180deg) scale(1);
+  }
+}
+
+@media (max-width: 720px) {
+  .mem-stage {
+    padding: 10px;
+  }
+
+  .mem-board {
+    --mem-gap: 5px;
+  }
+
+  .mem-board-dense {
+    --mem-gap: 4px;
+  }
+
+  .mem-board-ultra {
+    --mem-gap: 3px;
+  }
+
+  .mem-strip {
+    padding: 8px 10px;
+  }
+
+  .mem-score-pill {
+    padding: 4px 8px;
+    font-size: 0.78rem;
+  }
+
+  .mem-score-meta {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mem-card-inner {
+    transition: none;
+  }
+
+  .mem-card-mismatch .mem-face-front {
+    animation: none;
+  }
+}

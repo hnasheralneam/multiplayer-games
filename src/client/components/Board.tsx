@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent
 } from 'react';
-import type { PublicPlayer } from '../../shared/types';
+import type { BoardShape, PublicPlayer } from '../../shared/types';
 import { useCursorEmitter } from '../lib/cursors';
 import { haptic } from '../lib/copy';
 import { classNames } from '../lib/format';
@@ -17,6 +17,7 @@ import { PresenceLayer } from './PresenceLayer';
 export interface BoardProps {
   width: number;
   height: number;
+  shape?: BoardShape;
   revealed: Map<number, number>;
   flags: Map<number, string>;
   players: Map<string, PublicPlayer>;
@@ -41,6 +42,7 @@ interface CellProps {
   i: number;
   row: number;
   col: number;
+  hex: boolean;
   value: number | undefined;
   flagged: boolean;
   flagColor?: string;
@@ -62,6 +64,7 @@ const Cell = memo(function Cell({
   i,
   row,
   col,
+  hex,
   value,
   flagged,
   flagColor,
@@ -136,6 +139,7 @@ const Cell = memo(function Cell({
       role="gridcell"
       className={classNames(
         'tile',
+        hex && 'hex-tile',
         revealed ? 'tile-open' : 'tile-hidden',
         flagged && 'tile-flagged',
         exploded && 'tile-exploded',
@@ -197,6 +201,7 @@ const Cell = memo(function Cell({
 export const Board = memo(function Board({
   width,
   height,
+  shape = 'square',
   revealed,
   flags,
   players,
@@ -218,11 +223,58 @@ export const Board = memo(function Board({
   const boardRef = useRef<HTMLDivElement>(null);
   const cursorHandlers = useCursorEmitter(onCursor, disabled);
 
+  const hex = shape === 'hex';
+
   const moveFocus = (next: number) => {
     const clamped = Math.max(0, Math.min(width * height - 1, next));
     setFocusIndex(clamped);
 
-    boardRef.current?.querySelector<HTMLElement>(`[data-index="${clamped}"]`)?.focus();
+    const el = boardRef.current?.querySelector<HTMLElement>(`[data-index="${clamped}"]`);
+    if (el) {
+      el.focus();
+      el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+
+  const findSpatialTarget = (direction: 'left' | 'right' | 'up' | 'down'): number | null => {
+    const row = Math.floor(focusIndex / width);
+    const col = focusIndex % width;
+    if (direction === 'left') return col > 0 ? focusIndex - 1 : null;
+    if (direction === 'right') return col < width - 1 ? focusIndex + 1 : null;
+    if (direction === 'up' && row === 0) return null;
+    if (direction === 'down' && row === height - 1) return null;
+
+    const board = boardRef.current;
+    const current = board?.querySelector<HTMLElement>(`[data-index="${focusIndex}"]`);
+    if (board && current) {
+      const curRect = current.getBoundingClientRect();
+      if (curRect.width > 0 && curRect.height > 0) {
+        const curCx = curRect.left + curRect.width / 2;
+        const curCy = curRect.top + curRect.height / 2;
+        const targetRow = direction === 'up' ? row - 1 : row + 1;
+        let bestIndex: number | null = null;
+        let bestScore = Infinity;
+        for (let c = Math.max(0, col - 2); c <= Math.min(width - 1, col + 2); c += 1) {
+          const idx = targetRow * width + c;
+          const el = board.querySelector<HTMLElement>(`[data-index="${idx}"]`);
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue;
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const gap = direction === 'up' ? curCy - cy : cy - curCy;
+          if (gap <= 0) continue;
+          const score = gap + 2 * Math.abs(cx - curCx);
+          if (score < bestScore) {
+            bestScore = score;
+            bestIndex = idx;
+          }
+        }
+        if (bestIndex !== null) return bestIndex;
+      }
+    }
+
+    return direction === 'up' ? focusIndex - width : focusIndex + width;
   };
 
   const latestRef = useRef({ revealed, flags, mode, onReveal, onFlag, onChord });
@@ -244,19 +296,15 @@ export const Board = memo(function Board({
   }, []);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key.toLowerCase();
-    if (key === 'arrowleft') {
-      event.preventDefault();
-      moveFocus(focusIndex - 1);
-    } else if (key === 'arrowright') {
-      event.preventDefault();
-      moveFocus(focusIndex + 1);
-    } else if (key === 'arrowup') {
-      event.preventDefault();
-      moveFocus(focusIndex - width);
-    } else if (key === 'arrowdown') {
-      event.preventDefault();
-      moveFocus(focusIndex + width);
+    if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+      const dir = key.slice(5) as 'left' | 'right' | 'up' | 'down';
+      const target = findSpatialTarget(dir);
+      if (target !== null) {
+        event.preventDefault();
+        moveFocus(target);
+      }
     } else if (key === 'home') {
       event.preventDefault();
       moveFocus(focusIndex - (focusIndex % width));
@@ -276,10 +324,10 @@ export const Board = memo(function Board({
     <div className="board-frame">
       <div
         ref={boardRef}
-        className={classNames('board', disabled && 'board-disabled')}
+        className={classNames('board', hex && 'board-hex', disabled && 'board-disabled')}
         style={{ '--cols': width, '--rows': height } as CSSProperties}
         role="grid"
-        aria-label={`Minesweeper board, ${width} by ${height}`}
+        aria-label={`${hex ? 'Hexagonal Minesweeper' : 'Minesweeper'} board, ${width} by ${height}`}
         aria-rowcount={height}
         aria-colcount={width}
         onKeyDown={onKeyDown}
@@ -300,6 +348,7 @@ export const Board = memo(function Board({
                   i={i}
                   row={row}
                   col={col}
+                  hex={hex}
                   value={value}
                   flagged={owner !== undefined}
                   flagColor={owner ? players.get(owner)?.color : undefined}

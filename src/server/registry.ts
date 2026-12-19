@@ -6,9 +6,11 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   PRESETS,
+  isBoardShape,
   isGameKind,
   isKlondikeDraw,
   isPreset,
+  type BoardShape,
   type GameKind,
   type KlondikeDraw,
   type PresetId,
@@ -28,6 +30,7 @@ const CREATE_WINDOW_MS = 60_000;
 export interface CreateInput {
   game?: string;
   preset?: string;
+  boardShape?: string;
   lives?: number;
   maxPlayers?: number;
   lateJoin?: boolean;
@@ -52,6 +55,10 @@ export class RoomRegistry {
     const presetId: PresetId =
       input.preset && isPreset(input.preset) ? input.preset : 'classic';
     const preset = PRESETS[presetId];
+    const boardShape: BoardShape =
+      typeof input.boardShape === 'string' && isBoardShape(input.boardShape)
+        ? input.boardShape
+        : 'square';
     const game: GameKind = input.game && isGameKind(input.game) ? input.game : 'minesweeper';
     const klondikeDraw: KlondikeDraw =
       input.klondikeDraw && isKlondikeDraw(input.klondikeDraw) ? input.klondikeDraw : 1;
@@ -63,6 +70,7 @@ export class RoomRegistry {
       ...defaultSettings(),
       game,
       preset: presetId,
+      boardShape,
       width: preset.width,
       height: preset.height,
       mines: preset.mines,

@@ -8,9 +8,9 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { Avatar as AvatarType } from '../../shared/types';
-import { IconMine, IconMoon, IconSun } from './icons';
+import { IconMine, IconMonitor, IconMoon, IconSun, IconX } from './icons';
 import { Link } from '../lib/router';
-import { toggleTheme, useTheme } from '../lib/theme';
+import { nextTheme, toggleTheme, useTheme } from '../lib/theme';
 
 export function Logo({ small = false }: { small?: boolean }) {
   return (
@@ -28,16 +28,23 @@ export function Logo({ small = false }: { small?: boolean }) {
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const theme = useTheme();
-  const next = theme === 'light' ? 'dark' : 'light';
+  const next = nextTheme(theme);
+  const label = `Theme: ${theme}. Switch to ${next} mode`;
   return (
     <button
       type="button"
       className={`icon-button theme-toggle ${className}`}
       onClick={toggleTheme}
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
+      aria-label={label}
+      title={label}
     >
-      {theme === 'light' ? <IconMoon size={18} /> : <IconSun size={18} />}
+      {theme === 'system' ? (
+        <IconMonitor size={18} />
+      ) : theme === 'light' ? (
+        <IconSun size={18} />
+      ) : (
+        <IconMoon size={18} />
+      )}
     </button>
   );
 }
@@ -75,33 +82,21 @@ export function Avatar({
   );
 }
 
-export function Modal({
-  open,
-  onClose,
-  title,
-  children,
-  wide = false,
-  className = ''
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: ReactNode;
-  wide?: boolean;
-  className?: string;
-}) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
+export function useFocusTrap(
+  active: boolean,
+  containerRef: React.RefObject<HTMLElement | null>,
+  onClose: () => void
+) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const previous = document.activeElement as HTMLElement | null;
     document.body.classList.add('modal-open');
     const focusables = () =>
       Array.from(
-        panelRef.current?.querySelectorAll<HTMLElement>(
+        containerRef.current?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
         ) ?? []
       );
@@ -133,7 +128,26 @@ export function Modal({
       document.body.classList.remove('modal-open');
       previous?.focus?.();
     };
-  }, [open]);
+  }, [active, containerRef]);
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  wide = false,
+  className = ''
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  wide?: boolean;
+  className?: string;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(open, panelRef, onClose);
 
   if (!open) return null;
 
@@ -154,7 +168,7 @@ export function Modal({
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="icon-button" onClick={onClose} aria-label="Close">
-            <span aria-hidden="true">✕</span>
+            <IconX size={18} />
           </button>
         </div>
         {children}
@@ -212,7 +226,7 @@ export function QRCodeImage({
   }, [text, size]);
 
   if (failed) {
-    return <div className={`qr-placeholder ${className}`}>QR unavailable — use the code</div>;
+    return <div className={`qr-placeholder ${className}`}>QR unavailable. Use the code</div>;
   }
   if (!src) {
     return <div className={`qr-placeholder ${className}`} aria-hidden="true" />;
@@ -290,6 +304,11 @@ export function useNow(interval = 250): number {
     return () => window.clearInterval(timer);
   }, [interval]);
   return now;
+}
+
+export function useResuming(resumeAt: number | undefined, serverOffset: number): boolean {
+  const now = useNow(250);
+  return Boolean(resumeAt && now + serverOffset < resumeAt);
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {

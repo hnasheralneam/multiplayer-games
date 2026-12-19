@@ -47,7 +47,7 @@
   <g>
     <text x="80" y="270" font-family="Cantarell, Segoe UI, sans-serif" font-size="82" font-weight="800" letter-spacing="-4.5" fill="#eef2fa">Pick a game.</text>
     <text x="80" y="358" font-family="Cantarell, Segoe UI, sans-serif" font-size="82" font-weight="800" letter-spacing="-4.5" fill="#f5b942">Together.</text>
-    <text x="84" y="422" font-family="Cantarell, Segoe UI, sans-serif" font-size="25" font-weight="500" fill="#94a1b6">Minesweeper or Sudoku. 2–8 friends. No signup.</text>
+    <text x="84" y="422" font-family="Cantarell, Segoe UI, sans-serif" font-size="25" font-weight="500" fill="#94a1b6">Minesweeper or Sudoku. 2-8 friends. No signup.</text>
     <text x="84" y="458" font-family="Cantarell, Segoe UI, sans-serif" font-size="25" font-weight="500" fill="#94a1b6">Made for people in the same room.</text>
   </g>
 
@@ -55,7 +55,7 @@
   <g transform="translate(82 500)">
     <rect width="224" height="52" rx="26" fill="#101722" stroke="#253144"/>
     <text x="24" y="24" font-family="Cantarell, Segoe UI, sans-serif" font-size="9" font-weight="700" letter-spacing="2" fill="#5e6b80">ONE LINK</text>
-    <text x="24" y="41" font-family="Cantarell, Segoe UI, sans-serif" font-size="15" font-weight="700" letter-spacing="1.5" fill="#eef2fa">2–8 players</text>
+    <text x="24" y="41" font-family="Cantarell, Segoe UI, sans-serif" font-size="15" font-weight="700" letter-spacing="1.5" fill="#eef2fa">2-8 players</text>
   </g>
 
   <!-- board -->

@@ -80,7 +80,7 @@ export function Home() {
     saveProfile(profile);
     const soloCode = makeSoloCode();
     saveSoloRoom(soloCode, game);
-    touchRecent(soloCode, `${GAME_META[game].label} — alone`);
+    touchRecent(soloCode, `${GAME_META[game].label} · alone`);
     navigate(`/r/${soloCode}`);
   };
 

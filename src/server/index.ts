@@ -236,7 +236,7 @@ app.get<{ Params: { code: string } }>('/r/:code', async (request, reply) => {
   const origin = originFor(request);
   sendApp(reply, {
     title: code ? `Join the table · ${code}` : defaultTitle,
-    description: 'Minesweeper, Sudoku, Klondike, FreeCell, and friends. No signup — just tap to join.',
+    description: 'Minesweeper, Sudoku, Klondike, FreeCell, and friends. No signup, just tap to join.',
     url: code ? `${origin}/r/${code}` : `${origin}/`,
     image: `${origin}/og.png`,
     roomCode: code ?? undefined

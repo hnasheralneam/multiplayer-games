@@ -5,6 +5,7 @@ import type { CreateInput } from './registry';
 const settings = z.object({
   game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
   preset: z.enum(['cozy', 'classic', 'big']),
+  boardShape: z.enum(['square', 'hex']).optional(),
   lives: z.number().int().min(1).max(5),
   maxPlayers: z.number().int().min(2).max(8),
   lateJoin: z.boolean(),
@@ -79,6 +80,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 const createFields = {
   game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
   preset: z.enum(['cozy', 'classic', 'big']),
+  boardShape: z.enum(['square', 'hex']),
   lives: z.number().int(),
   maxPlayers: z.number().int(),
   lateJoin: z.boolean(),

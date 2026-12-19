@@ -144,4 +144,12 @@ describe('Board keyboard navigation and long-press (behavior unchanged)', () => 
       vi.useRealTimers();
     }
   });
+
+  it('renders hexagonal board classes and aria-label when shape is hex', () => {
+    const { container } = render(<Board {...baseProps({ shape: 'hex' })} />);
+    const grid = container.querySelector<HTMLElement>('[role="grid"]')!;
+    expect(grid.classList.contains('board-hex')).toBe(true);
+    expect(grid.getAttribute('aria-label')).toBe('Hexagonal Minesweeper board, 3 by 3');
+    expect(container.querySelectorAll('.hex-tile')).toHaveLength(9);
+  });
 });

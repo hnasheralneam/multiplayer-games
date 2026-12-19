@@ -128,6 +128,7 @@ function minesweeperView(
 ): ResultView {
   const boardWidth = room.round?.width ?? room.settings.width;
   const boardHeight = room.round?.height ?? room.settings.height;
+  const boardShape = result.shape ?? room.round?.shape ?? room.settings.boardShape;
   const won = result.result === 'won';
   const minesHit = result.stats.reduce((sum, stat) => sum + stat.minesHit, 0);
   return {
@@ -173,7 +174,8 @@ function minesweeperView(
       const players = result.stats
         .map((stat) => `${stat.avatar} ${stat.name} ${percent(stat.share)}`)
         .join(' · ');
-      return `💣 Minesweeper — ${won ? 'cleared' : 'boom'}\n🕒 ${formatClock(result.durationMs / 1000)} · ❤️ ${lives}\n${players}`;
+      const title = boardShape === 'hex' ? '⬡ Hex Minesweeper' : '💣 Minesweeper';
+      return `${title}: ${won ? 'cleared' : 'boom'}\n🕒 ${formatClock(result.durationMs / 1000)} · ❤️ ${lives}\n${players}`;
     })(),
     boardTitle: 'Final board',
     boardLabel: 'board',
@@ -183,6 +185,7 @@ function minesweeperView(
         <Board
           width={boardWidth}
           height={boardHeight}
+          shape={boardShape}
           revealed={new Map((result.revealed ?? []).map((cell) => [cell.i, cell.n] as const))}
           flags={new Map((result.flags ?? []).map((flag) => [flag.i, flag.by] as const))}
           players={playersMap(room)}
@@ -240,7 +243,7 @@ function sudokuView(result: SudokuResult, room: PublicRoom, you: You): ResultVie
       const players = result.stats
         .map((stat) => `${stat.avatar} ${stat.name} ${stat.correct}`)
         .join(' · ');
-      return `🧩 Sudoku ${difficulty} — solved\n🕒 ${formatClock(result.durationMs / 1000)} · ${result.stats.length} players\n${players}`;
+      return `🧩 Sudoku ${difficulty}: solved\n🕒 ${formatClock(result.durationMs / 1000)} · ${result.stats.length} players\n${players}`;
     })(),
     boardTitle: 'Solved grid',
     boardLabel: 'grid',
@@ -291,7 +294,7 @@ function solitaireView(result: SolitaireResult, room: PublicRoom, you: You): Res
       const players = result.stats
         .map((stat) => `${stat.avatar} ${stat.name} ${stat.moves}`)
         .join(' · ');
-      return `🃏 ${label} — solved\n🕒 ${formatClock(result.durationMs / 1000)} · ${result.moves} moves · ${result.passes} passes\n${players}`;
+      return `🃏 ${label}: solved\n🕒 ${formatClock(result.durationMs / 1000)} · ${result.moves} moves · ${result.passes} passes\n${players}`;
     })(),
     boardTitle: 'Final table',
     boardLabel: 'table',
@@ -344,7 +347,7 @@ function mahjongView(result: MahjongResult, _room: PublicRoom, you: You): Result
       const players = result.stats
         .map((stat) => `${stat.avatar} ${stat.name} ${stat.matches}`)
         .join(' · ');
-      return `🀄 Mahjongg ${layout.label} — cleared\n🕒 ${formatClock(result.durationMs / 1000)} · ${result.moves} moves · ${result.shuffles} shuffles\n${players}`;
+      return `🀄 Mahjongg ${layout.label}: cleared\n🕒 ${formatClock(result.durationMs / 1000)} · ${result.moves} moves · ${result.shuffles} shuffles\n${players}`;
     })(),
     boardTitle: 'Cleared stack',
     boardLabel: 'stack',
@@ -416,7 +419,7 @@ function ResultsCard({
               <span className="result-player">
                 <Avatar avatar={row.avatar} color={row.color} size={30} />
                 <span className="result-name">
-                  {row.name}
+                  <span className="result-name-label">{row.name}</span>
                   {row.you && <em>you</em>}
                   {row.badge && <span className="result-badge">{row.badge}</span>}
                 </span>

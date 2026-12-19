@@ -6,13 +6,13 @@ The link is the product: create a room, show the QR or say the code, and everyon
 
 ## What it looks like
 
-![Landing page: hero plus a Games available grid — Minesweeper, Sudoku, Klondike, FreeCell, and Mahjongg, each with a Create lobby link](assets/home.png)
+![Landing page: hero plus a Games available grid: Minesweeper, Sudoku, Klondike, FreeCell, and Mahjongg, each with a Create lobby link](assets/home.png)
 
 **The lobby is base camp.** Pick the game, see who is seated, and hand out the invite without leaving the screen.
 
 ![Lobby: game switcher, seat list, a QR invite with a copyable link, and the host settings panel](assets/lobby.png)
 
-**One table, everybody's hands on it.** Mahjongg deals one shared stack of tiles with no turns — anyone at the table can claim the next free pair.
+**One table, everybody's hands on it.** Mahjongg deals one shared stack of tiles with no turns; anyone at the table can claim the next free pair.
 
 ![Mahjongg turtle layout on the shared table with a how-to-match panel on the right](assets/mahjong.png)
 
@@ -22,19 +22,19 @@ The link is the product: create a room, show the QR or say the code, and everyon
 
 ## The games
 
-- **Minesweeper** — co-op. Everybody reveals and flags the same minefield; lives belong to the table, so mistakes are shared.
-- **Sudoku** — one shared 9×9 grid. Wrong digits turn red and anyone can replace them.
-- **Klondike and FreeCell** — solitaire on one shared table. No turns, no private deals; anyone can pick up the next card.
-- **Mahjongg** — one shared stack of tiles. Match free pairs and clear the board together.
+- **Minesweeper**: co-op. Everybody reveals and flags the same minefield; lives belong to the table, so mistakes are shared.
+- **Sudoku**: one shared 9×9 grid. Wrong digits turn red and anyone can replace them.
+- **Klondike and FreeCell**: solitaire on one shared table. No turns, no private deals; anyone can pick up the next card.
+- **Mahjongg**: one shared stack of tiles. Match free pairs and clear the board together.
 
 ## How a room works
 
-1. `POST /api/rooms` creates a room: a four-character code (no vowels, no `0/O/1/I/L`) plus a host token. `/r/CODE` is the lobby, the game, the results, and the next game — copying the address bar always copies a working invite.
+1. `POST /api/rooms` creates a room: a four-character code (no vowels, no `0/O/1/I/L`) plus a host token. `/r/CODE` is the lobby, the game, the results, and the next game; copying the address bar always copies a working invite.
 2. Everyone opens the link and is seated with a generated name and avatar. Changing name and icon is one tap away in the lobby.
 3. The host picks the game and starts it. The server runs the countdown and broadcasts the board; moves are server-validated and travel as small deltas, not whole boards.
 4. Results appear at the end, then the table returns to the lobby automatically and the host picks the next game.
 
-The game engine (`src/shared/engine/`) is transport-agnostic: the same code runs inside the server for multiplayer rooms and inside the browser for **Play alone** rooms — instant start, no socket, and it works when the server is unreachable. Rooms are in memory, so a server restart closes live rooms. There are no accounts, no chat, and no sound: the link and the table are the social layer.
+The game engine (`src/shared/engine/`) is transport-agnostic: the same code runs inside the server for multiplayer rooms and inside the browser for **Play alone** rooms (instant start, no socket, and it works when the server is unreachable). Rooms are in memory, so a server restart closes live rooms. There are no accounts, no chat, and no sound: the link and the table are the social layer.
 
 ## Run it
 
@@ -46,7 +46,7 @@ npm run dev   # Node server on 3000, Vite on 5173 with hot reload
 Open <http://localhost:5173>. For a production-style run, `npm run build && npm start` and open <http://localhost:3000>.
 
 - **On a LAN:** the server prints its LAN address at boot and the invite panel swaps the link and QR to it. The link works while the server is awake and everyone is on the same Wi-Fi.
-- **Deploying:** one Node process serves the client, the HTTP API, the WebSocket stream, and the OG tags — run a single instance. A Dockerfile is included: `docker build -t games-together . && docker run -p 3000:3000 -e PUBLIC_ORIGIN=https://play.example games-together`.
+- **Deploying:** one Node process serves the client, the HTTP API, the WebSocket stream, and the OG tags. Run a single instance. A Dockerfile is included: `docker build -t games-together . && docker run -p 3000:3000 -e PUBLIC_ORIGIN=https://play.example games-together`.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -57,7 +57,7 @@ Open <http://localhost:5173>. For a production-style run, `npm run build && npm 
 
 ## Telemetry
 
-Every room appends its history — rooms, seats, presence, rounds, and scores — to a SQLite file as it goes, so "how many people played this week" is a query, not a guess. Nothing reads the database and the game never depends on it: on runtimes older than Node 22.13 the server logs one line at boot and carries on without history. Query it with `sqlite3 data/telemetry.db`; mount a volume at `/data` in Docker to keep it across rebuilds.
+Every room appends its history (rooms, seats, presence, rounds, and scores) to a SQLite file as it goes, so "how many people played this week" is a query, not a guess. Nothing reads the database and the game never depends on it: on runtimes older than Node 22.13 the server logs one line at boot and carries on without history. Query it with `sqlite3 data/telemetry.db`; mount a volume at `/data` in Docker to keep it across rebuilds.
 
 ## Tests
 

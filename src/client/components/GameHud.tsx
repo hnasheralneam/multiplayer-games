@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatClock } from '../lib/format';
 import { IconClock } from './icons';
+import { useNow } from './ui';
 
 export interface HudSlots {
   center: HTMLElement | null;
@@ -42,6 +43,23 @@ export function HudTimer({ seconds }: { seconds: number }) {
       <strong>{formatClock(seconds)}</strong>
     </span>
   );
+}
+
+export function HudLiveTimer({
+  startedAt,
+  endedAt,
+  pausedAt,
+  serverOffset = 0
+}: {
+  startedAt: number;
+  endedAt?: number | null;
+  pausedAt?: number;
+  serverOffset?: number;
+}) {
+  const now = useNow(1000);
+  const reference = endedAt ?? pausedAt ?? now + serverOffset;
+  const elapsed = Math.max(0, reference - startedAt);
+  return <HudTimer seconds={elapsed / 1000} />;
 }
 
 export function HudMode({ icon, children }: { icon?: ReactNode; children: ReactNode }) {

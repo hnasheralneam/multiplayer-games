@@ -1,13 +1,46 @@
-import type { PublicCell } from '../types';
+import type { BoardShape, PublicCell } from '../types';
 
 export function toIndex(x: number, y: number, width: number): number {
   return y * width + x;
 }
 
-export function neighbors(i: number, width: number, height: number): number[] {
+const HEX_EVEN_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [-1, 0],
+  [1, 0],
+  [-1, -1],
+  [0, -1],
+  [-1, 1],
+  [0, 1]
+];
+
+const HEX_ODD_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [1, -1],
+  [0, 1],
+  [1, 1]
+];
+
+export function neighbors(
+  i: number,
+  width: number,
+  height: number,
+  shape: BoardShape = 'square'
+): number[] {
   const x = i % width;
   const y = Math.floor(i / width);
   const out: number[] = [];
+  if (shape === 'hex') {
+    const offsets = (y & 1) === 1 ? HEX_ODD_OFFSETS : HEX_EVEN_OFFSETS;
+    for (const [dx, dy] of offsets) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      out.push(ny * width + nx);
+    }
+    return out;
+  }
   for (let dy = -1; dy <= 1; dy += 1) {
     for (let dx = -1; dx <= 1; dx += 1) {
       if (dx === 0 && dy === 0) continue;
@@ -58,10 +91,11 @@ export function adjacentMines(
   i: number,
   width: number,
   height: number,
-  mines: Set<number>
+  mines: Set<number>,
+  shape: BoardShape = 'square'
 ): number {
   let count = 0;
-  for (const n of neighbors(i, width, height)) {
+  for (const n of neighbors(i, width, height, shape)) {
     if (mines.has(n)) count += 1;
   }
   return count;
@@ -70,6 +104,7 @@ export function adjacentMines(
 export interface RevealState {
   width: number;
   height: number;
+  shape?: BoardShape;
   mines: Set<number>;
   revealed: Map<number, number>;
   flags: Map<number, string>;
@@ -90,6 +125,7 @@ export interface RevealOutcome {
 
 export function revealFrom(state: RevealState, start: number): RevealOutcome {
   const { width, height, mines, revealed, flags } = state;
+  const shape = state.shape ?? 'square';
   if (start < 0 || start >= width * height) return { cells: [], mineHits: 0 };
   if (revealed.has(start) || flags.has(start)) return { cells: [], mineHits: 0 };
 
@@ -109,13 +145,17 @@ export function revealFrom(state: RevealState, start: number): RevealOutcome {
     if (revealed.has(i) || flags.has(i)) continue;
     if (mines.has(i)) continue;
 
-    const n = adjacentMines(i, width, height, mines);
+    const around = neighbors(i, width, height, shape);
+    let n = 0;
+    for (const next of around) {
+      if (mines.has(next)) n += 1;
+    }
     revealed.set(i, n);
     cells.push({ i, n });
 
     if (n === 0) {
-      for (const next of neighbors(i, width, height)) {
-        if (!revealed.has(next) && !flags.has(next)) stack.push(next);
+      for (const next of around) {
+        if (!seen.has(next) && !revealed.has(next) && !flags.has(next)) stack.push(next);
       }
     }
   }

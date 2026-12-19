@@ -1056,4 +1056,57 @@ describe('broadcast transport and meta cooldowns', () => {
     room.handleMessage(host, settings('minesweeper'));
     expect(room.toPublic().settings.game).toBe('minesweeper');
   });
+
+  it('plays a hexagonal minesweeper round with 6-neighbor safety, chording, and result shape', () => {
+    const room = makeRoom({ preset: 'cozy', width: 9, height: 9, mines: 10 });
+    const host = testClient();
+    room.handleJoin(host, {
+      t: 'join',
+      code: 'K7QP',
+      name: 'Maya',
+      avatar: '🦊',
+      token: 'host-token'
+    });
+
+    room.handleMessage(host, {
+      t: 'settings',
+      game: 'minesweeper',
+      preset: 'cozy',
+      boardShape: 'hex',
+      lives: 2,
+      maxPlayers: 8,
+      lateJoin: true,
+      sudokuDifficulty: 'medium',
+      klondikeDraw: 1,
+      mahjongLayout: 'turtle'
+    });
+    expect(room.toPublic().settings.boardShape).toBe('hex');
+
+    room.handleMessage(host, { t: 'start' });
+    vi.advanceTimersByTime(3_000);
+    expect(room.toPublic().round?.shape).toBe('hex');
+
+    // First click at center (4,4) = 40: clicked cell and its 6 hex neighbors must be mine-free
+    room.handleMessage(host, { t: 'reveal', i: 40 });
+    const round = room.round!;
+    expect(round.minesSet).toBeTruthy();
+    expect(round.minesSet!.has(40)).toBe(false);
+    // Even row (y=4, x=4): hex neighbors are 39, 41, 30, 31, 48, 49
+    for (const n of [39, 41, 30, 31, 48, 49]) {
+      expect(round.minesSet!.has(n)).toBe(false);
+    }
+
+    // Reveal all remaining safe cells to win and verify result carries shape: 'hex'
+    for (let i = 0; i < 81 && room.status === 'playing'; i += 1) {
+      if (round.minesSet!.has(i) || round.revealed.has(i)) continue;
+      vi.advanceTimersByTime(60);
+      room.handleMessage(host, { t: 'reveal', i });
+    }
+    expect(room.status).toBe('results');
+    expect(room.lastResult?.game).toBe('minesweeper');
+    if (room.lastResult?.game === 'minesweeper') {
+      expect(room.lastResult.shape).toBe('hex');
+      expect(room.lastResult.result).toBe('won');
+    }
+  });
 });

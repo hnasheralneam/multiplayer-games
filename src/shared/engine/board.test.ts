@@ -87,3 +87,54 @@ describe('revealing', () => {
     expect(outcome.cells).toHaveLength(0);
   });
 });
+
+describe('hexagonal board', () => {
+  it('returns 6 symmetric neighbors for interior hexes in odd-r layout', () => {
+    const w = 5;
+    const h = 5;
+    // Even row (y=2, x=2 -> index 12): (1,2),(3,2),(1,1),(2,1),(1,3),(2,3)
+    expect(neighbors(12, w, h, 'hex').sort((a, b) => a - b)).toEqual([6, 7, 11, 13, 16, 17]);
+    // Odd row (y=1, x=2 -> index 7): (1,1),(3,1),(2,0),(3,0),(2,2),(3,2)
+    expect(neighbors(7, w, h, 'hex').sort((a, b) => a - b)).toEqual([2, 3, 6, 8, 12, 13]);
+
+    // Symmetry check across entire board
+    for (let i = 0; i < w * h; i += 1) {
+      for (const n of neighbors(i, w, h, 'hex')) {
+        expect(neighbors(n, w, h, 'hex')).toContain(i);
+      }
+    }
+  });
+
+  it('clips hex neighbors cleanly at board corners', () => {
+    // Top-left (0,0) on even row touches only (1,0) and (0,1)
+    expect(neighbors(0, 4, 4, 'hex').sort((a, b) => a - b)).toEqual([1, 4]);
+    // Top-right (3,0) on even row touches (2,0), (2,1), (3,1)
+    expect(neighbors(3, 4, 4, 'hex').sort((a, b) => a - b)).toEqual([2, 6, 7]);
+  });
+
+  it('counts only hex-adjacent mines and excludes non-touching corners', () => {
+    // On 5x5, cell (2,2)=12 (even row) does NOT touch (3,1)=8 or (3,3)=18
+    const mines = new Set([6, 7, 8, 18]);
+    expect(adjacentMines(12, 5, 5, mines, 'hex')).toBe(2);
+    expect(adjacentMines(12, 5, 5, mines, 'square')).toBe(4);
+  });
+
+  it('floods hex zeroes using 6-way connectivity', () => {
+    const board: RevealState = {
+      width: 4,
+      height: 4,
+      shape: 'hex',
+      mines: new Set([0]),
+      revealed: new Map(),
+      flags: new Map()
+    };
+    const outcome = revealFrom(board, 15);
+    expect(outcome.mineHits).toBe(0);
+    expect(board.revealed.has(0)).toBe(false);
+    expect(board.revealed.size).toBe(15);
+    // Only (1,0)=1 and (0,1)=4 touch mine at (0,0)=0 in hex; (1,1)=5 does NOT!
+    expect(board.revealed.get(1)).toBe(1);
+    expect(board.revealed.get(4)).toBe(1);
+    expect(board.revealed.get(5)).toBe(0);
+  });
+});

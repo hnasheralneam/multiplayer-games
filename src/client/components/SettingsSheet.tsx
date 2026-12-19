@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BOARD_SHAPES,
   GAME_META,
   KLONDIKE_DRAW_OPTIONS,
   LIVES_OPTIONS,
@@ -10,6 +11,7 @@ import {
   SUDOKU_DIFFICULTIES,
   SUDOKU_DIFFICULTY_IDS,
   isSolitaireVariant,
+  type BoardShape,
   type KlondikeDraw,
   type MahjongLayout,
   type PresetId,
@@ -36,6 +38,7 @@ export function SettingsSheet({
   solo?: boolean;
 }) {
   const [preset, setPreset] = useState<PresetId>(settings.preset);
+  const [boardShape, setBoardShape] = useState<BoardShape>(settings.boardShape);
   const [lives, setLives] = useState(settings.lives);
   const [maxPlayers, setMaxPlayers] = useState(settings.maxPlayers);
   const [lateJoin, setLateJoin] = useState(settings.lateJoin);
@@ -47,6 +50,7 @@ export function SettingsSheet({
   useEffect(() => {
     if (open && !wasOpen.current) {
       setPreset(settings.preset);
+      setBoardShape(settings.boardShape);
       setLives(settings.lives);
       setMaxPlayers(settings.maxPlayers);
       setLateJoin(settings.lateJoin);
@@ -62,6 +66,7 @@ export function SettingsSheet({
     onApply({
       game: settings.game,
       preset,
+      boardShape,
       width: chosen.width,
       height: chosen.height,
       mines: chosen.mines,
@@ -160,12 +165,34 @@ export function SettingsSheet({
             ) : (
               <p className="settings-hint settings-solo-note">
                 Every card is visible from the first tap. Four free cells hold a single card
-                each, and the eight columns build down in alternating colours.
+                each, and the eight columns build down in alternating colors.
               </p>
             )}
           </section>
         ) : (
           <>
+            <section className="settings-section">
+              <div className="settings-label">
+                <span>Shape</span>
+                <span className="settings-hint">
+                  Hex tiles have six neighbors instead of eight.
+                </span>
+              </div>
+              <div className="segmented">
+                {BOARD_SHAPES.map((shape) => (
+                  <button
+                    type="button"
+                    key={shape}
+                    className={boardShape === shape ? 'segmented-on' : ''}
+                    onClick={() => setBoardShape(shape)}
+                    aria-pressed={boardShape === shape}
+                  >
+                    {shape === 'hex' ? 'Hex · 6 neighbors' : 'Square · 8 neighbors'}
+                  </button>
+                ))}
+              </div>
+            </section>
+
             <section className="settings-section">
               <div className="settings-label">
                 <span>Board</span>

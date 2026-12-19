@@ -174,9 +174,9 @@ export function MahjongGame({
           <span className="mahjong-side-kicker">How to match</span>
           <p className="mahjong-help">
             Find two matching tiles that each have an open left or right edge and nothing
-            resting on top, then tap both. Nothing marks which tiles are free — reading the
+            resting on top, then tap both. Nothing marks which tiles are free; reading the
             edges of the stack is the game. Every pick is framed by a thick border in the
-            color of the player who picked it — yours included. Buried tiles just shake
+            color of the player who picked it, yours included. Buried tiles just shake
             when you try them.
           </p>
           <div className="mahjong-side-stats">

@@ -59,13 +59,15 @@ export function RoomChrome({
     <header className="room-bar">
       <Logo small />
 
-      <button className="room-code" onClick={onCopyCode} aria-label={`Copy room code ${code}`}>
-        <span>ROOM</span>
-        <strong>{code}</strong>
-        <IconCopy size={14} />
-      </button>
+      {!solo && status !== 'lobby' && (
+        <button className="room-code" onClick={onCopyCode} aria-label={`Copy room code ${code}`}>
+          <span>ROOM</span>
+          <strong>{code}</strong>
+          <IconCopy size={14} />
+        </button>
+      )}
 
-      {players && players.length > 0 && (
+      {!solo && status !== 'lobby' && players && players.length > 0 && (
         <div className="room-bar-players" aria-label="Players in this room">
           {players.map((player) => (
             <span

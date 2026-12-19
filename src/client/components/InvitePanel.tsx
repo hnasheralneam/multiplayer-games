@@ -12,7 +12,7 @@ import {
   IconShare,
   IconX
 } from './icons';
-import { QRCodeImage } from './ui';
+import { QRCodeImage, useFocusTrap } from './ui';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
@@ -55,45 +55,7 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
   }, [localHost]);
 
   const joinScreenRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!showJoinScreen) return;
-
-    const previous = document.activeElement as HTMLElement | null;
-    const focusables = () =>
-      Array.from(
-        joinScreenRef.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      );
-    const timer = window.setTimeout(() => focusables()[0]?.focus(), 40);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setShowJoinScreen(false);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    document.body.classList.add('modal-open');
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('keydown', onKey);
-      document.body.classList.remove('modal-open');
-      previous?.focus?.();
-    };
-  }, [showJoinScreen]);
+  useFocusTrap(showJoinScreen, joinScreenRef, () => setShowJoinScreen(false));
 
   const port = window.location.port ? `:${window.location.port}` : '';
   const origin =
@@ -226,7 +188,7 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
           </div>
 
           {full && (
-            <p className="invite-note">Every seat is taken — the link revives if one opens.</p>
+            <p className="invite-note">Every seat is taken. The link revives if one opens.</p>
           )}
         </div>
       </div>

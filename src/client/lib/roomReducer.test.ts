@@ -23,6 +23,7 @@ function room(overrides: Partial<PublicRoom> = {}): PublicRoom {
     settings: {
       game: 'minesweeper',
       preset: 'cozy',
+      boardShape: 'square',
       width: 9,
       height: 9,
       mines: 10,
@@ -184,6 +185,7 @@ describe('roomReducer flag chord batch', () => {
         round: {
           id: 'r1',
           startedAt: 0,
+          shape: 'square',
           width: 9,
           height: 9,
           mines: 10,

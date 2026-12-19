@@ -1,5 +1,6 @@
 import {
   normalizeCode,
+  type BoardShape,
   type GameKind,
   type KlondikeDraw,
   type PresetId,
@@ -61,6 +62,7 @@ async function readError(response: Response): Promise<ApiError> {
 export interface CreateRoomOptions {
   game?: GameKind;
   preset?: PresetId;
+  boardShape?: BoardShape;
   lives?: number;
   maxPlayers?: number;
   lateJoin?: boolean;

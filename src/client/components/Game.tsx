@@ -63,9 +63,14 @@ export function Game({
       const chrome = window.innerWidth < 720 ? (wide ? 225 : 260) : wide ? 220 : 300;
       const maxHeight = Math.max(220, viewport - chrome);
       const widthCap = wide ? 2400 : 840;
+      const hex = round.shape === 'hex';
+      const aspectRatio = hex
+        ? (round.width + (round.height > 1 ? 0.5 : 0)) /
+          ((3 * round.height + 1) / (2 * Math.sqrt(3)))
+        : round.width / round.height;
       const next = Math.max(
         220,
-        Math.min(stageWidth, widthCap, maxHeight * (round.width / round.height))
+        Math.min(stageWidth, widthCap, maxHeight * aspectRatio)
       );
       setBoardSize(next);
     };
@@ -79,7 +84,7 @@ export function Game({
       window.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('resize', update);
     };
-  }, [round?.width, round?.height]);
+  }, [round?.width, round?.height, round?.shape]);
 
   const players = useMemo(
     () => new Map(room.players.map((player) => [player.id, player])),
@@ -173,6 +178,7 @@ export function Game({
             key={round.id}
             width={round.width}
             height={round.height}
+            shape={round.shape}
             revealed={revealed}
             flags={flags}
             players={players}
