@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAHJONG_LAYOUTS,
+  freeMatchCount,
+  hasFreeMatch,
   isTileFree,
   mahjongTileGroups,
   tilesMatch
@@ -85,6 +87,15 @@ describe('mahjong deals', () => {
     const allowed = [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23];
     for (const tile of state.tiles) {
       expect(allowed).toContain(tile);
+    }
+  });
+
+  it('counts open playable matches consistently with hasFreeMatch', () => {
+    for (const layout of LAYOUTS) {
+      const state = dealMahjong(layout, 99);
+      const count = freeMatchCount(layout, state.tiles);
+      expect(count).toBeGreaterThan(0);
+      expect(hasFreeMatch(layout, state.tiles)).toBe(count > 0);
     }
   });
 });

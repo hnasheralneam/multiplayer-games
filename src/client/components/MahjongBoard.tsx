@@ -16,7 +16,8 @@ import { useCursorEmitter } from '../lib/cursors';
 import { classNames } from '../lib/format';
 import { PresenceLayer } from './PresenceLayer';
 
-const LIFT = 0.5;
+const TILE_RATIO = 1.18;
+const DEPTH_RATIO = 0.145;
 
 interface Props {
   mahjong: PublicMahjong;
@@ -70,7 +71,7 @@ function TileFace({ type }: { type: number }) {
   }
   return (
     <span className={`mj-face mj-face-${family}`} aria-hidden="true">
-      {tileGlyph(type)}
+      <span className="mj-face-glyph">{tileGlyph(type)}</span>
     </span>
   );
 }
@@ -89,19 +90,20 @@ export const MahjongBoard = memo(function MahjongBoard({
   const cols = mahjongTileCols(mahjong.layout);
   const rows = mahjongTileRows(mahjong.layout);
   const maxLayer = mahjongTileLayers(mahjong.layout) - 1;
-  const totalRowsCells = rows * 2 + maxLayer * LIFT;
+  const totalW = cols + (maxLayer + 1) * DEPTH_RATIO;
+  const totalH = rows * TILE_RATIO + (maxLayer + 1) * DEPTH_RATIO;
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     const stage = boardRef.current?.parentElement;
     if (!stage) return;
-    const aspect = (cols * 2) / totalRowsCells;
+    const aspect = totalW / totalH;
     const update = () => {
       const stageTop = stage.getBoundingClientRect().top + window.scrollY;
       const viewportH = window.visualViewport?.height ?? window.innerHeight;
-      const availableH = Math.max(240, viewportH - stageTop - 120);
-      const stageW = stage.clientWidth - 38;
+      const availableH = Math.max(260, viewportH - stageTop - 108);
+      const stageW = stage.clientWidth - 52;
       const width = Math.floor(Math.max(420, Math.min(stageW, availableH * aspect)));
       setFitWidth((prev) => (prev === width ? prev : width));
     };
@@ -115,7 +117,7 @@ export const MahjongBoard = memo(function MahjongBoard({
       window.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('resize', update);
     };
-  }, [cols, totalRowsCells]);
+  }, [totalW, totalH]);
 
   const freeSet = useMemo(
     () => new Set(freeTileIndices(mahjong.layout, mahjong.tiles)),
@@ -159,16 +161,23 @@ export const MahjongBoard = memo(function MahjongBoard({
     onSelect(index);
   };
 
-  const tileStyle = (pos: MahjongTilePos): CSSProperties => ({
-    left: `${(pos.x / (cols * 2)) * 100}%`,
-    top: `${((pos.y - pos.l * LIFT + maxLayer * LIFT) / totalRowsCells) * 100}%`,
-    zIndex: pos.l * 1000 + pos.y * 2 + pos.x
-  });
+  const tileStyle = (pos: MahjongTilePos, isSelected: boolean): CSSProperties => {
+    const shift = (maxLayer - pos.l) * DEPTH_RATIO;
+    const xUnits = shift + pos.x / 2;
+    const yUnits = shift + (pos.y / 2) * TILE_RATIO;
+    return {
+      left: `${(xUnits / totalW) * 100}%`,
+      top: `${(yUnits / totalH) * 100}%`,
+      zIndex: pos.l * 1000 + (isSelected ? 950 : pos.y * 64 + pos.x)
+    };
+  };
 
   const boardStyle = {
     '--mj-cols': cols,
-    '--mj-rows': totalRowsCells / 2,
-    aspectRatio: `${cols * 2} / ${totalRowsCells}`,
+    '--mj-tile-w': `${(1 / totalW) * 100}%`,
+    '--mj-tile-h': `${(TILE_RATIO / totalH) * 100}%`,
+    '--mj-d': `${(DEPTH_RATIO / totalW) * 100}cqw`,
+    aspectRatio: `${totalW} / ${totalH}`,
     width: fitWidth ? `${fitWidth}px` : undefined
   } as CSSProperties;
 
@@ -202,7 +211,7 @@ export const MahjongBoard = memo(function MahjongBoard({
               isSelected && 'mj-tile-selected',
               shakeIndex === index && 'mj-tile-shake'
             )}
-            style={tileStyle(pos)}
+            style={tileStyle(pos, isSelected)}
             data-index={index}
             onClick={() => clickTile(index)}
             disabled={disabled}

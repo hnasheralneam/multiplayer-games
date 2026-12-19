@@ -231,6 +231,20 @@ export function freeTileIndices(layout: MahjongLayout, tiles: number[]): number[
   return out;
 }
 
+export function freeMatchCount(layout: MahjongLayout, tiles: number[]): number {
+  const counts = new Map<number, number>();
+  for (let i = 0; i < tiles.length; i += 1) {
+    if (tiles[i] < 0 || !isTileFree(layout, tiles, i)) continue;
+    const group = matchGroup(tiles[i]);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  let pairs = 0;
+  for (const count of counts.values()) {
+    pairs += Math.floor(count / 2);
+  }
+  return pairs;
+}
+
 export function hasFreeMatch(layout: MahjongLayout, tiles: number[]): boolean {
   const seen = new Set<number>();
   for (let i = 0; i < tiles.length; i += 1) {

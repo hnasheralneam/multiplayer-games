@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GAME_META, type PublicRoom, type You } from '../../shared/types';
-import { MAHJONG_LAYOUTS, hasFreeMatch, mahjongTilesLeft } from '../../shared/mahjong';
+import { MAHJONG_LAYOUTS, freeMatchCount, mahjongTilesLeft } from '../../shared/mahjong';
 import { GameHud, HudEndGame, HudMode, HudTimer } from './GameHud';
 import { useNow } from './ui';
 import { GameIcon } from './GameIcon';
@@ -45,8 +45,8 @@ export function MahjongGame({
     if (mahjong.tiles[selected] < 0) setSelected(null);
   }, [mahjong, selected]);
 
-  const freeMatchAvailable = useMemo(
-    () => (mahjong ? hasFreeMatch(mahjong.layout, mahjong.tiles) : false),
+  const openMatches = useMemo(
+    () => (mahjong ? freeMatchCount(mahjong.layout, mahjong.tiles) : 0),
     [mahjong?.layout, mahjong?.tiles]
   );
 
@@ -100,7 +100,7 @@ export function MahjongGame({
   const endedAt = mahjong.endedAt ?? serverNow;
   const elapsed = Math.max(0, endedAt - mahjong.startedAt);
   const final = room.status === 'results' && room.lastResult?.game === 'mahjong';
-  const stuck = !final && left > 0 && !freeMatchAvailable;
+  const stuck = !final && left > 0 && openMatches === 0;
 
   return (
     <section className={`mahjong-game ${final ? 'mahjong-game-final' : ''}`} aria-label={meta.label}>
@@ -118,15 +118,12 @@ export function MahjongGame({
           <span className="hud-progress" aria-live="polite">
             <strong>{matched}</strong>
             <span>/{total} matched</span>
-            {mahjong.moves > 0 && <em>{mahjong.moves} moves</em>}
           </span>
         }
         right={
           <>
-            <span>
-              {left} left
-              {mahjong.shuffles > 0 &&
-                ` · ${mahjong.shuffles} ${mahjong.shuffles === 1 ? 'shuffle' : 'shuffles'}`}
+            <span className="hud-meta">
+              {openMatches} {openMatches === 1 ? 'match' : 'matches'} open
             </span>
             {onEndGame && you.id === room.hostId && <HudEndGame onClick={onEndGame} />}
           </>
@@ -170,16 +167,12 @@ export function MahjongGame({
           )}
         </div>
 
-        <aside className="mahjong-side" aria-label="Mahjongg help">
-          <span className="mahjong-side-kicker">How to match</span>
-          <p className="mahjong-help">
-            Find two matching tiles that each have an open left or right edge and nothing
-            resting on top, then tap both. Nothing marks which tiles are free; reading the
-            edges of the stack is the game. Every pick is framed by a thick border in the
-            color of the player who picked it, yours included. Buried tiles just shake
-            when you try them.
-          </p>
+        <aside className="mahjong-side" aria-label="Mahjongg stats and help">
           <div className="mahjong-side-stats">
+            <div>
+              <span>Open pairs</span>
+              <strong>{openMatches}</strong>
+            </div>
             <div>
               <span>Left</span>
               <strong>{left}</strong>
@@ -189,14 +182,24 @@ export function MahjongGame({
               <strong>{matched}/{total}</strong>
             </div>
             <div>
-              <span>Shuffles</span>
-              <strong>{mahjong.shuffles}</strong>
+              <span>{mahjong.shuffles > 0 ? 'Shuffles' : 'Moves'}</span>
+              <strong>{mahjong.shuffles > 0 ? mahjong.shuffles : mahjong.moves}</strong>
             </div>
           </div>
-          <p className="mahjong-help mahjong-help-shared">
-            One shared stack, no turns. Anyone can claim the next pair. Flowers match any
-            flower, seasons any season.
-          </p>
+          <details className="mahjong-help-details">
+            <summary>How to play</summary>
+            <p className="mahjong-help">
+              Find two matching tiles that each have an open left or right edge and nothing
+              resting on top, then tap both. Nothing marks which tiles are free; reading the
+              edges of the stack is the game. Every pick is framed by a thick border in the
+              color of the player who picked it, yours included. Buried tiles just shake
+              when you try them.
+            </p>
+            <p className="mahjong-help mahjong-help-shared">
+              One shared stack, no turns. Anyone can claim the next pair. Flowers match any
+              flower, seasons any season.
+            </p>
+          </details>
         </aside>
       </div>
     </section>
