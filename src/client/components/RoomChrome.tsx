@@ -109,12 +109,17 @@ export function RoomChrome({
         <>
           <div className="menu-backdrop" onClick={onCloseMenu} />
           <div className="room-menu" role="menu">
+            {!solo && (
+              <button type="button" role="menuitem" onClick={onInvite}>
+                Invite players
+              </button>
+            )}
             {isHost && status !== 'lobby' && (
               <button type="button" role="menuitem" onClick={onReturnLobby}>
                 {status === 'countdown' ? 'Cancel the countdown' : 'Back to the lobby'}
               </button>
             )}
-            <div className="menu-separator" />
+            {(!solo || (isHost && status !== 'lobby')) && <div className="menu-separator" />}
             <button type="button" role="menuitem" onClick={onLeave}>
               Leave room
             </button>

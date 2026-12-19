@@ -145,7 +145,7 @@ export function Home() {
                     setCodeError(null);
                   }}
                   placeholder="K7QP"
-                  maxLength={8}
+                  maxLength={200}
                   autoComplete="off"
                   autoCapitalize="characters"
                   spellCheck={false}

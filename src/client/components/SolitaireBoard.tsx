@@ -497,7 +497,7 @@ export const SolitaireBoard = memo(function SolitaireBoard({
     event: ReactPointerEvent<HTMLButtonElement>
   ) => {
     suppressClickRef.current = false;
-    if (disabled || dragRef.current) return;
+    if (event.button !== 0 || disabled || dragRef.current) return;
     const location = locateCard(view, card);
     if (!location) return;
     const cards = movingCards(view, location);

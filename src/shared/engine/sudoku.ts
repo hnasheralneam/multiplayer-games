@@ -46,22 +46,38 @@ function fullSolution(random: () => number): number[] {
   return grid;
 }
 
+const ROW_OF = new Int8Array(81);
+const COL_OF = new Int8Array(81);
+const BOX_OF = new Int8Array(81);
+for (let i = 0; i < 81; i += 1) {
+  const r = Math.floor(i / 9);
+  const c = i % 9;
+  ROW_OF[i] = r;
+  COL_OF[i] = c;
+  BOX_OF[i] = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+}
+
 export function countSolutions(
   grid: number[],
   limit = 2
 ): { count: number; solution: number[] | null } {
   const work = grid.slice();
-  const rowMasks = new Array<number>(9).fill(0);
-  const colMasks = new Array<number>(9).fill(0);
-  const boxMasks = new Array<number>(9).fill(0);
+  const rowMasks = new Int32Array(9);
+  const colMasks = new Int32Array(9);
+  const boxMasks = new Int32Array(9);
+  const empties = new Int8Array(81);
+  let emptyCount = 0;
 
   for (let i = 0; i < 81; i += 1) {
     const digit = work[i];
-    if (!digit) continue;
+    if (!digit) {
+      empties[emptyCount++] = i;
+      continue;
+    }
     const bit = 1 << digit;
-    const r = Math.floor(i / 9);
-    const c = i % 9;
-    const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+    const r = ROW_OF[i];
+    const c = COL_OF[i];
+    const b = BOX_OF[i];
     if (rowMasks[r] & bit || colMasks[c] & bit || boxMasks[b] & bit) {
       return { count: 0, solution: null };
     }
@@ -73,36 +89,37 @@ export function countSolutions(
   let count = 0;
   let solution: number[] | null = null;
 
-  const search = (): boolean => {
-    let best = -1;
+  const search = (depth: number): boolean => {
+    if (depth === emptyCount) {
+      count += 1;
+      if (!solution) solution = work.slice();
+      return count >= limit;
+    }
+
+    let bestPos = depth;
     let bestMask = 0;
     let bestCount = 10;
-    for (let i = 0; i < 81; i += 1) {
-      if (work[i] !== 0) continue;
-      const r = Math.floor(i / 9);
-      const c = i % 9;
-      const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
-      const used = rowMasks[r] | colMasks[c] | boxMasks[b];
+    for (let k = depth; k < emptyCount; k += 1) {
+      const idx = empties[k];
+      const used = rowMasks[ROW_OF[idx]] | colMasks[COL_OF[idx]] | boxMasks[BOX_OF[idx]];
       const mask = ~used & 0x3fe;
       if (mask === 0) return false;
       const options = popcount(mask);
       if (options < bestCount) {
-        best = i;
+        bestPos = k;
         bestMask = mask;
         bestCount = options;
         if (options === 1) break;
       }
     }
 
-    if (best === -1) {
-      count += 1;
-      if (!solution) solution = work.slice();
-      return count >= limit;
-    }
+    const best = empties[bestPos];
+    empties[bestPos] = empties[depth];
+    empties[depth] = best;
 
-    const r = Math.floor(best / 9);
-    const c = best % 9;
-    const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+    const r = ROW_OF[best];
+    const c = COL_OF[best];
+    const b = BOX_OF[best];
     let mask = bestMask;
     while (mask) {
       const bit = mask & -mask;
@@ -111,18 +128,24 @@ export function countSolutions(
       rowMasks[r] |= bit;
       colMasks[c] |= bit;
       boxMasks[b] |= bit;
-      const done = search();
+      const done = search(depth + 1);
       work[best] = 0;
       rowMasks[r] ^= bit;
       colMasks[c] ^= bit;
       boxMasks[b] ^= bit;
-      if (done) return true;
+      if (done) {
+        empties[depth] = empties[bestPos];
+        empties[bestPos] = best;
+        return true;
+      }
       mask ^= bit;
     }
+    empties[depth] = empties[bestPos];
+    empties[bestPos] = best;
     return false;
   };
 
-  search();
+  search(0);
   return { count, solution };
 }
 

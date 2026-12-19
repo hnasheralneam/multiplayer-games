@@ -65,7 +65,7 @@ export function JoinPage() {
                 setError(null);
               }}
               placeholder="K7QP"
-              maxLength={32}
+              maxLength={200}
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}

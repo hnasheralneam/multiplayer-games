@@ -1607,6 +1607,7 @@ export class Room {
       shuffles: mahjong.state.shuffles,
       stats
     } satisfies MahjongResult;
+    this.traceRoundEnd(mahjong.id, mahjong.startedAt);
     this.scheduleResultsReturn();
     this.touch();
     this.broadcastRoom(undefined, true);

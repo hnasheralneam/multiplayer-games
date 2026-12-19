@@ -90,7 +90,7 @@ export function freeCellCapacity(state: SolitaireState, destination: number): nu
   const emptyColumns = state.tableau.filter(
     (column, index) => column.length === 0 && index !== destination
   ).length;
-  return (freeCells + 1) * (emptyColumns + 1);
+  return (freeCells + 1) * (1 << emptyColumns);
 }
 
 export function canPlace(state: SolitaireState, cards: number[], target: SolitaireSlot): boolean {

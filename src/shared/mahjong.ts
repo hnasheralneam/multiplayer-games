@@ -232,11 +232,12 @@ export function freeTileIndices(layout: MahjongLayout, tiles: number[]): number[
 }
 
 export function hasFreeMatch(layout: MahjongLayout, tiles: number[]): boolean {
-  const free = freeTileIndices(layout, tiles);
-  for (let a = 0; a < free.length; a += 1) {
-    for (let b = a + 1; b < free.length; b += 1) {
-      if (tilesMatch(tiles[free[a]], tiles[free[b]])) return true;
-    }
+  const seen = new Set<number>();
+  for (let i = 0; i < tiles.length; i += 1) {
+    if (tiles[i] < 0 || !isTileFree(layout, tiles, i)) continue;
+    const group = matchGroup(tiles[i]);
+    if (seen.has(group)) return true;
+    seen.add(group);
   }
   return false;
 }
