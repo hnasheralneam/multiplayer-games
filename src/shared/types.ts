@@ -1,6 +1,13 @@
 import type { MahjongLayout } from './mahjong';
+import type { MemoryLeaderboardEntry, MemoryPresetId, MemoryPublicState } from './memory';
+import type {
+  WordSearchLeaderboardEntry,
+  WordSearchMode,
+  WordSearchPresetId,
+  WordSearchPublicState
+} from './wordsearch';
 
-export type { MahjongLayout };
+export type { MahjongLayout, MemoryPresetId, WordSearchMode, WordSearchPresetId };
 
 export const CODE_ALPHABET = '23456789BCDFGHJKMNPQRSTVWXYZ';
 export const CODE_LENGTH = 4;
@@ -36,7 +43,15 @@ export const LIVES_OPTIONS = [1, 2, 3, 5] as const;
 export const SOLITAIRE_VARIANTS = ['klondike', 'freecell'] as const;
 export type SolitaireVariant = (typeof SOLITAIRE_VARIANTS)[number];
 
-export const GAME_KINDS = ['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong'] as const;
+export const GAME_KINDS = [
+  'minesweeper',
+  'sudoku',
+  'klondike',
+  'freecell',
+  'mahjong',
+  'wordsearch',
+  'memory'
+] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 
 export const GAME_META: Record<
@@ -71,6 +86,18 @@ export const GAME_META: Record<
     label: 'Mahjongg',
     kicker: 'Solitaire',
     blurb: 'One shared stack of tiles. Match free pairs and clear the board together.',
+    solo: true
+  },
+  wordsearch: {
+    label: 'Word Search',
+    kicker: 'Versus',
+    blurb: 'Race to spot hidden words first on one shared grid. Build streaks and claim them.',
+    solo: true
+  },
+  memory: {
+    label: 'Memory',
+    kicker: 'Versus',
+    blurb: 'No turns. Flip two cards at a time — misses stay up briefly before flipping back.',
     solo: true
   }
 };
@@ -212,6 +239,10 @@ export interface RoomSettings {
   sudokuDifficulty: SudokuDifficulty;
   klondikeDraw: KlondikeDraw;
   mahjongLayout: MahjongLayout;
+  wordSearchPreset: WordSearchPresetId;
+  wordSearchMode: WordSearchMode;
+  memoryPreset: MemoryPresetId;
+  memoryRevealMs: number;
 }
 
 export type RoomStatus = 'lobby' | 'countdown' | 'playing' | 'results';
@@ -388,7 +419,48 @@ export interface MahjongResult {
   stats: MahjongPlayerStats[];
 }
 
-export type GameResult = RoundResult | SudokuResult | SolitaireResult | MahjongResult;
+export interface WordSearchPlayerStats extends WordSearchLeaderboardEntry {
+  name: string;
+  avatar: Avatar;
+  color: string;
+}
+
+export interface WordSearchResult {
+  game: 'wordsearch';
+  result: 'won';
+  endedAt: number;
+  durationMs: number;
+  preset: WordSearchPresetId;
+  mode: WordSearchMode;
+  themeLabel: string;
+  totalWords: number;
+  stats: WordSearchPlayerStats[];
+}
+
+export interface MemoryPlayerStats extends MemoryLeaderboardEntry {
+  name: string;
+  avatar: Avatar;
+  color: string;
+}
+
+export interface MemoryResult {
+  game: 'memory';
+  result: 'won';
+  endedAt: number;
+  durationMs: number;
+  preset: MemoryPresetId;
+  totalPairs: number;
+  revealMs: number;
+  stats: MemoryPlayerStats[];
+}
+
+export type GameResult =
+  | RoundResult
+  | SudokuResult
+  | SolitaireResult
+  | MahjongResult
+  | WordSearchResult
+  | MemoryResult;
 
 export interface PublicRoom {
   code: string;
@@ -407,6 +479,8 @@ export interface PublicRoom {
   sudoku?: PublicSudoku;
   solitaire?: PublicSolitaire;
   mahjong?: PublicMahjong;
+  wordsearch?: WordSearchPublicState;
+  memory?: MemoryPublicState;
   lastResult?: GameResult;
 }
 
@@ -460,6 +534,10 @@ export interface SettingsMessage {
   sudokuDifficulty: SudokuDifficulty;
   klondikeDraw: KlondikeDraw;
   mahjongLayout: MahjongLayout;
+  wordSearchPreset?: WordSearchPresetId;
+  wordSearchMode?: WordSearchMode;
+  memoryPreset?: MemoryPresetId;
+  memoryRevealMs?: number;
 }
 
 export interface StartMessage {
@@ -523,6 +601,19 @@ export interface MahjongMessage {
   i?: number | null;
 }
 
+export interface WordSearchClaimMessage {
+  t: 'wordsearch';
+  r1: number;
+  c1: number;
+  r2: number;
+  c2: number;
+}
+
+export interface MemoryFlipMessage {
+  t: 'memory';
+  index: number;
+}
+
 export interface ReturnLobbyMessage {
   t: 'lobby';
 }
@@ -542,6 +633,8 @@ export type ClientMessage =
   | SudokuEntryMessage
   | SolitaireMessage
   | MahjongMessage
+  | WordSearchClaimMessage
+  | MemoryFlipMessage
   | ReturnLobbyMessage;
 
 export interface WelcomeMessage {
@@ -652,6 +745,26 @@ export interface SudokuCellMessage {
   wrong: boolean;
 }
 
+export interface WordSearchLockoutMessage {
+  t: 'wordsearchLockout';
+  by: string;
+  lockoutUntil: number;
+}
+
+export interface WordSearchClaimOutMessage {
+  t: 'wordsearchClaim';
+  wordsearch: WordSearchPublicState;
+  by: string;
+  word: string;
+  points: number;
+  streak: number;
+}
+
+export interface MemoryStateMessage {
+  t: 'memoryState';
+  memory: MemoryPublicState;
+}
+
 export interface ClosedMessage {
   t: 'closed';
   message: string;
@@ -671,6 +784,9 @@ export type ServerMessage =
   | MahjongSelectMessage
   | MahjongShuffleMessage
   | SudokuCellMessage
+  | WordSearchClaimOutMessage
+  | WordSearchLockoutMessage
+  | MemoryStateMessage
   | ErrorMessage
   | ClosedMessage;
 

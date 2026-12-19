@@ -32,7 +32,11 @@ function room(overrides: Partial<PublicRoom> = {}): PublicRoom {
       lateJoin: true,
       sudokuDifficulty: 'medium',
       klondikeDraw: 1,
-      mahjongLayout: 'turtle'
+      mahjongLayout: 'turtle',
+      wordSearchPreset: 'classic',
+      wordSearchMode: 'list',
+      memoryPreset: 'classic',
+      memoryRevealMs: 2500
     },
     players: [],
     spectatorCount: 0,

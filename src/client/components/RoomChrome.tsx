@@ -57,54 +57,58 @@ export function RoomChrome({
 
   return (
     <header className="room-bar">
-      <Logo small />
+      <div className="room-bar-start">
+        <Logo small />
 
-      {!solo && status !== 'lobby' && (
-        <button className="room-code" onClick={onCopyCode} aria-label={`Copy room code ${code}`}>
-          <span>ROOM</span>
-          <strong>{code}</strong>
-          <IconCopy size={14} />
-        </button>
-      )}
+        {!solo && status !== 'lobby' && (
+          <button className="room-code" onClick={onCopyCode} aria-label={`Copy room code ${code}`}>
+            <span>ROOM</span>
+            <strong>{code}</strong>
+            <IconCopy size={14} />
+          </button>
+        )}
 
-      {!solo && status !== 'lobby' && players && players.length > 0 && (
-        <div className="room-bar-players" aria-label="Players in this room">
-          {players.map((player) => (
-            <span
-              className={`room-bar-player ${player.connected ? '' : 'room-bar-player-offline'}`}
-              key={player.id}
-              data-tip={player.isHost ? `${player.name} · host` : player.name}
-              aria-label={player.isHost ? `${player.name}, host` : player.name}
-            >
-              <Avatar avatar={player.avatar} color={player.color} size={28} />
-            </span>
-          ))}
-        </div>
-      )}
+        {!solo && status !== 'lobby' && players && players.length > 0 && (
+          <div className="room-bar-players" aria-label="Players in this room">
+            {players.map((player) => (
+              <span
+                className={`room-bar-player ${player.connected ? '' : 'room-bar-player-offline'}`}
+                key={player.id}
+                data-tip={player.isHost ? `${player.name} · host` : player.name}
+                aria-label={player.isHost ? `${player.name}, host` : player.name}
+              >
+                <Avatar avatar={player.avatar} color={player.color} size={28} />
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="room-bar-middle">
         <div className="room-bar-hud" ref={centerSlotRef} />
       </div>
 
-      <div className="room-bar-info">
-        <div className="room-bar-side" ref={sideSlotRef} />
-        {!solo && (
-          <span className="room-player-count">
-            <IconUsers size={14} /> {count}/{max}
-          </span>
-        )}
-      </div>
+      <div className="room-bar-end">
+        <div className="room-bar-info">
+          <div className="room-bar-side" ref={sideSlotRef} />
+          {!solo && (
+            <span className="room-player-count">
+              <IconUsers size={14} /> {count}/{max}
+            </span>
+          )}
+        </div>
 
-      <div className="room-bar-actions">
-        <ThemeToggle />
-        <button
-          className={`icon-button ${menuOpen ? 'icon-button-on' : ''}`}
-          onClick={onToggleMenu}
-          aria-label="Room menu"
-          aria-expanded={menuOpen}
-        >
-          {menuOpen ? <IconX size={19} /> : <IconGear size={19} />}
-        </button>
+        <div className="room-bar-actions">
+          <ThemeToggle />
+          <button
+            className={`icon-button ${menuOpen ? 'icon-button-on' : ''}`}
+            onClick={onToggleMenu}
+            aria-label="Room menu"
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <IconX size={19} /> : <IconGear size={19} />}
+          </button>
+        </div>
       </div>
 
       {menuOpen && (

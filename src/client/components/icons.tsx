@@ -313,6 +313,26 @@ export function IconMonitor(props: IconProps) {
   );
 }
 
+export function IconWordSearch(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15.2 15.2 4.3 4.3" />
+      <path d="M8 10.5h5M10.5 8v5" />
+    </svg>
+  );
+}
+
+export function IconMemory(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="3.5" y="4.5" width="7" height="10" rx="1.5" />
+      <rect x="13.5" y="9.5" width="7" height="10" rx="1.5" />
+      <path d="M6 9.5h2M16 14.5h2" />
+    </svg>
+  );
+}
+
 export function IconPencil(props: IconProps) {
   return (
     <svg {...base(props)}>

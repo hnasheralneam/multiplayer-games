@@ -1,4 +1,6 @@
 import { applySolitaireMoves } from '../../shared/solitaire';
+import type { MemoryPublicState } from '../../shared/memory';
+import type { WordSearchPublicState } from '../../shared/wordsearch';
 import type { Avatar, GameKind, PublicRoom, SolitaireCardMove, You } from '../../shared/types';
 
 export interface JoinIntent {
@@ -29,6 +31,8 @@ export interface RoomState {
   recent: { cells: number[]; by: string; seq: number } | null;
   stale: { i: number; seq: number } | null;
   sudokuRecent: { i: number; seq: number } | null;
+  wordsearchFeedback: { word: string; by: string; points: number; streak: number; seq: number } | null;
+  wordsearchLockouts: Record<string, number>;
 }
 
 export type RoomAction =
@@ -61,6 +65,18 @@ export type RoomAction =
   | { type: 'mahjongMatch'; a: number; b: number }
   | { type: 'mahjongSelect'; by: string; i: number | null }
   | { type: 'mahjongShuffle'; tiles: number[]; shuffles: number }
+  | {
+      type: 'wordsearchClaim';
+      wordsearch: WordSearchPublicState;
+      by: string;
+      word: string;
+      points: number;
+      streak: number;
+      seq: number;
+    }
+  | { type: 'wordsearchFeedbackClear'; seq: number }
+  | { type: 'wordsearchLockout'; by: string; lockoutUntil: number }
+  | { type: 'memoryState'; memory: MemoryPublicState }
   | { type: 'joinError'; code: string; message: string }
   | { type: 'fatal'; code: string; message: string }
   | { type: 'clearFatal'; }
@@ -79,7 +95,9 @@ export const initialRoomState: RoomState = {
   toast: null,
   recent: null,
   stale: null,
-  sudokuRecent: null
+  sudokuRecent: null,
+  wordsearchFeedback: null,
+  wordsearchLockouts: {}
 };
 
 export function mergeCells(
@@ -283,6 +301,38 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
             selections: []
           }
         }
+      };
+    }
+    case 'wordsearchClaim': {
+      if (!state.room) return state;
+      return {
+        ...state,
+        room: { ...state.room, wordsearch: action.wordsearch },
+        wordsearchFeedback: {
+          word: action.word,
+          by: action.by,
+          points: action.points,
+          streak: action.streak,
+          seq: action.seq
+        }
+      };
+    }
+    case 'wordsearchFeedbackClear':
+      if (state.wordsearchFeedback?.seq !== action.seq) return state;
+      return { ...state, wordsearchFeedback: null };
+    case 'wordsearchLockout':
+      return {
+        ...state,
+        wordsearchLockouts: {
+          ...state.wordsearchLockouts,
+          [action.by]: action.lockoutUntil
+        }
+      };
+    case 'memoryState': {
+      if (!state.room) return state;
+      return {
+        ...state,
+        room: { ...state.room, memory: action.memory }
       };
     }
     case 'staleClear':

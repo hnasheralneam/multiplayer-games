@@ -1,6 +1,8 @@
 import { memo, type CSSProperties } from 'react';
 import { GAME_META, isSolitaireVariant, type PublicRoom, type You } from '../../shared/types';
 import { MAHJONG_LAYOUTS, mahjongTileTotal } from '../../shared/mahjong';
+import { MEMORY_PRESETS } from '../../shared/memory';
+import { WORDSEARCH_MODE_LABELS, WORDSEARCH_PRESETS } from '../../shared/wordsearch';
 import { Avatar, useNow } from './ui';
 import { IconCrown, IconFlag, IconSudoku } from './icons';
 import { GameIcon } from './GameIcon';
@@ -37,22 +39,44 @@ export function Countdown({
   const sudoku = room.settings.game === 'sudoku';
   const solitaire = isSolitaireVariant(room.settings.game);
   const mahjong = room.settings.game === 'mahjong';
+  const wordsearch = room.settings.game === 'wordsearch';
+  const memory = room.settings.game === 'memory';
   const mahjongLayout = MAHJONG_LAYOUTS[room.settings.mahjongLayout];
+  const wsPreset = WORDSEARCH_PRESETS[room.settings.wordSearchPreset];
+  const memPreset = MEMORY_PRESETS[room.settings.memoryPreset];
   const ghostCols = sudoku
     ? 9
     : solitaire
       ? (room.settings.game === 'freecell' ? 8 : 7)
       : mahjong
         ? 12
-        : room.settings.width;
-  const ghostRows = sudoku ? 9 : solitaire ? 4 : mahjong ? 8 : room.settings.height;
+        : wordsearch
+          ? wsPreset.cols
+          : memory
+            ? memPreset.cols
+            : room.settings.width;
+  const ghostRows = sudoku
+    ? 9
+    : solitaire
+      ? 4
+      : mahjong
+        ? 8
+        : wordsearch
+          ? wsPreset.rows
+          : memory
+            ? memPreset.rows
+            : room.settings.height;
   const ghostCount = sudoku
     ? 81
     : solitaire
       ? ghostCols * ghostRows
       : mahjong
         ? Math.min(mahjongTileTotal(room.settings.mahjongLayout), 96)
-        : Math.min(room.settings.width * room.settings.height, 480);
+        : wordsearch
+          ? Math.min(wsPreset.rows * wsPreset.cols, 225)
+          : memory
+            ? memPreset.cols * memPreset.rows
+            : Math.min(room.settings.width * room.settings.height, 480);
   const sudokuLabel =
     room.settings.sudokuDifficulty === 'easy'
       ? 'Easy'
@@ -79,7 +103,11 @@ export function Countdown({
                 ? `${GAME_META[room.settings.game].label} · one shared table${room.settings.game === 'klondike' ? ` · draw ${room.settings.klondikeDraw}` : ' · all cards face up'}`
                 : mahjong
                   ? `Mahjongg · ${mahjongLayout.label} · ${mahjongTileTotal(room.settings.mahjongLayout)} tiles`
-                  : `${presetLabel}${room.settings.boardShape === 'hex' ? ' Hex' : ''} · ${room.settings.width}×${room.settings.height} · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`}
+                  : wordsearch
+                    ? `Word Search · ${wsPreset.label} ${wsPreset.rows}×${wsPreset.cols} · ${WORDSEARCH_MODE_LABELS[room.settings.wordSearchMode].label}`
+                    : memory
+                      ? `Memory · ${memPreset.label} ${memPreset.cols}×${memPreset.rows} · ${memPreset.pairs} pairs`
+                      : `${presetLabel}${room.settings.boardShape === 'hex' ? ' Hex' : ''} · ${room.settings.width}×${room.settings.height} · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`}
           </span>
           <div className="countdown-players">
             {room.players.map((player) => (
@@ -112,6 +140,20 @@ export function Countdown({
                   <GameIcon game="mahjong" size={16} /> Tap two matching free tiles
                 </span>
                 <span>Edge tiles only. Clear it together</span>
+              </>
+            ) : wordsearch ? (
+              <>
+                <span>
+                  <GameIcon game="wordsearch" size={16} /> Drag a straight line to claim words
+                </span>
+                <span>First to find it wins the points</span>
+              </>
+            ) : memory ? (
+              <>
+                <span>
+                  <GameIcon game="memory" size={16} /> No turns — flip two cards at once
+                </span>
+                <span>Misses stay up {(room.settings.memoryRevealMs / 1000).toFixed(1)}s before flipping back</span>
               </>
             ) : (
               <>

@@ -19,6 +19,20 @@ import {
   type SudokuDifficulty
 } from '../../shared/types';
 import { MAHJONG_LAYOUTS, MAHJONG_LAYOUT_IDS, mahjongTileTotal } from '../../shared/mahjong';
+import {
+  MEMORY_PRESETS,
+  MEMORY_PRESET_IDS,
+  MEMORY_REVEAL_OPTIONS,
+  type MemoryPresetId
+} from '../../shared/memory';
+import {
+  WORDSEARCH_MODE_IDS,
+  WORDSEARCH_MODE_LABELS,
+  WORDSEARCH_PRESETS,
+  WORDSEARCH_PRESET_IDS,
+  type WordSearchMode,
+  type WordSearchPresetId
+} from '../../shared/wordsearch';
 import { Modal } from './ui';
 import { IconCheck } from './icons';
 
@@ -45,6 +59,12 @@ export function SettingsSheet({
   const [difficulty, setDifficulty] = useState<SudokuDifficulty>(settings.sudokuDifficulty);
   const [klondikeDraw, setKlondikeDraw] = useState<KlondikeDraw>(settings.klondikeDraw);
   const [mahjongLayout, setMahjongLayout] = useState<MahjongLayout>(settings.mahjongLayout);
+  const [wordSearchPreset, setWordSearchPreset] = useState<WordSearchPresetId>(
+    settings.wordSearchPreset
+  );
+  const [wordSearchMode, setWordSearchMode] = useState<WordSearchMode>(settings.wordSearchMode);
+  const [memoryPreset, setMemoryPreset] = useState<MemoryPresetId>(settings.memoryPreset);
+  const [memoryRevealMs, setMemoryRevealMs] = useState<number>(settings.memoryRevealMs);
 
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -57,6 +77,10 @@ export function SettingsSheet({
       setDifficulty(settings.sudokuDifficulty);
       setKlondikeDraw(settings.klondikeDraw);
       setMahjongLayout(settings.mahjongLayout);
+      setWordSearchPreset(settings.wordSearchPreset);
+      setWordSearchMode(settings.wordSearchMode);
+      setMemoryPreset(settings.memoryPreset);
+      setMemoryRevealMs(settings.memoryRevealMs);
     }
     wasOpen.current = open;
   }, [open, settings]);
@@ -75,7 +99,11 @@ export function SettingsSheet({
       lateJoin,
       sudokuDifficulty: difficulty,
       klondikeDraw,
-      mahjongLayout
+      mahjongLayout,
+      wordSearchPreset,
+      wordSearchMode,
+      memoryPreset,
+      memoryRevealMs
     });
     onClose();
   };
@@ -83,13 +111,19 @@ export function SettingsSheet({
   const sudoku = settings.game === 'sudoku';
   const solitaire = isSolitaireVariant(settings.game);
   const mahjong = settings.game === 'mahjong';
+  const wordsearch = settings.game === 'wordsearch';
+  const memory = settings.game === 'memory';
   const title = sudoku
     ? 'Sudoku settings'
     : solitaire
       ? `${GAME_META[settings.game].label} settings`
       : mahjong
         ? 'Mahjongg settings'
-        : 'Minesweeper settings';
+        : wordsearch
+          ? 'Word Search settings'
+          : memory
+            ? 'Memory settings'
+            : 'Minesweeper settings';
 
   const lowestSeats = Math.max(MIN_PLAYERS, playerCount);
 
@@ -138,6 +172,88 @@ export function SettingsSheet({
               ))}
             </div>
           </section>
+        ) : wordsearch ? (
+          <>
+            <section className="settings-section">
+              <div className="settings-label">
+                <span>Grid size</span>
+                <span className="settings-hint">Bigger grids pack more words and allow overlaps.</span>
+              </div>
+              <div className="segmented">
+                {WORDSEARCH_PRESET_IDS.map((id) => (
+                  <button
+                    type="button"
+                    key={id}
+                    className={wordSearchPreset === id ? 'segmented-on' : ''}
+                    onClick={() => setWordSearchPreset(id)}
+                    aria-pressed={wordSearchPreset === id}
+                  >
+                    {WORDSEARCH_PRESETS[id].label} · {WORDSEARCH_PRESETS[id].rows}×{WORDSEARCH_PRESETS[id].cols}
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="settings-section">
+              <div className="settings-label">
+                <span>Word list</span>
+                <span className="settings-hint">List shows every word; Lengths hides them until claimed.</span>
+              </div>
+              <div className="segmented">
+                {WORDSEARCH_MODE_IDS.map((id) => (
+                  <button
+                    type="button"
+                    key={id}
+                    className={wordSearchMode === id ? 'segmented-on' : ''}
+                    onClick={() => setWordSearchMode(id)}
+                    aria-pressed={wordSearchMode === id}
+                  >
+                    {WORDSEARCH_MODE_LABELS[id].label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
+        ) : memory ? (
+          <>
+            <section className="settings-section">
+              <div className="settings-label">
+                <span>Board size</span>
+                <span className="settings-hint">Goes all the way up to 10×8 (40 pairs).</span>
+              </div>
+              <div className="segmented">
+                {MEMORY_PRESET_IDS.map((id) => (
+                  <button
+                    type="button"
+                    key={id}
+                    className={memoryPreset === id ? 'segmented-on' : ''}
+                    onClick={() => setMemoryPreset(id)}
+                    aria-pressed={memoryPreset === id}
+                  >
+                    {MEMORY_PRESETS[id].label} · {MEMORY_PRESETS[id].pairs}p
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="settings-section">
+              <div className="settings-label">
+                <span>Peek cooldown</span>
+                <span className="settings-hint">How long a mismatched pair stays visible before flipping back.</span>
+              </div>
+              <div className="segmented">
+                {MEMORY_REVEAL_OPTIONS.map((ms) => (
+                  <button
+                    type="button"
+                    key={ms}
+                    className={memoryRevealMs === ms ? 'segmented-on' : ''}
+                    onClick={() => setMemoryRevealMs(ms)}
+                    aria-pressed={memoryRevealMs === ms}
+                  >
+                    {(ms / 1000).toFixed(1)}s
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
         ) : solitaire ? (
           <section className="settings-section">
             <div className="settings-label">

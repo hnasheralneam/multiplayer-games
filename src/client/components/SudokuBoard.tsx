@@ -101,7 +101,7 @@ export const SudokuBoard = memo(function SudokuBoard({
                 ))}
               </span>
             ) : null}
-            {owner && !given ? (
+            {players.size > 1 && owner && !given ? (
               <i className="sudoku-owner" style={{ background: owner.color }} aria-hidden="true" />
             ) : null}
           </button>

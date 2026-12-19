@@ -28,6 +28,8 @@ import { HudSlotContext } from '../components/GameHud';
 import { InvitePanel } from '../components/InvitePanel';
 import { Lobby } from '../components/Lobby';
 import { MahjongGame } from '../components/MahjongGame';
+import { MemoryGame } from '../components/MemoryGame';
+import { WordSearchGame } from '../components/WordSearchGame';
 import { ProfileModal } from '../components/ProfileModal';
 import { Results } from '../components/Results';
 import { SolitaireGame } from '../components/SolitaireGame';
@@ -423,7 +425,11 @@ export function RoomPage({ code }: { code: string }) {
         lateJoin: next.lateJoin,
         sudokuDifficulty: next.sudokuDifficulty,
         klondikeDraw: next.klondikeDraw,
-        mahjongLayout: next.mahjongLayout
+        mahjongLayout: next.mahjongLayout,
+        wordSearchPreset: next.wordSearchPreset,
+        wordSearchMode: next.wordSearchMode,
+        memoryPreset: next.memoryPreset,
+        memoryRevealMs: next.memoryRevealMs
       });
     },
     [send]
@@ -468,7 +474,9 @@ export function RoomPage({ code }: { code: string }) {
         room.settings.game === 'minesweeper' &&
         room.settings.width > room.settings.height * 1.5) ||
       (room.status !== 'lobby' && room.solitaire !== null) ||
-      (room.status !== 'lobby' && room.mahjong !== null);
+      (room.status !== 'lobby' && room.mahjong !== null) ||
+      (room.status !== 'lobby' && room.wordsearch !== null) ||
+      (room.status !== 'lobby' && room.memory !== null);
     const canTakeSeat =
       spectator &&
       room.players.length < room.settings.maxPlayers &&
@@ -540,6 +548,49 @@ export function RoomPage({ code }: { code: string }) {
           onSelect={sendMahjongSelect}
           onCursor={sendCursor}
           onEndGame={askEndGame}
+        />
+      ) : room.wordsearch ? (
+        <WordSearchGame
+          state={room.wordsearch}
+          players={Object.fromEntries(
+            room.players.map((p) => [
+              p.id,
+              { id: p.id, name: p.name, avatar: p.avatar, color: p.color }
+            ])
+          )}
+          meId={you.id}
+          canPlay={!spectator && state.connection === 'open' && !room.paused}
+          onClaim={(r1, c1, r2, c2) => send({ t: 'wordsearch', r1, c1, r2, c2 })}
+          onEndGame={isHost ? askEndGame : undefined}
+          onCursor={sendCursor}
+          lockoutUntil={state.wordsearchLockouts[you.id] ?? null}
+          serverOffset={state.serverOffset}
+          pausedAt={room.pausedAt}
+          feedback={
+            state.wordsearchFeedback
+              ? {
+                  kind: 'claim',
+                  text: `${room.players.find((p) => p.id === state.wordsearchFeedback?.by)?.name ?? 'Player'} found ${state.wordsearchFeedback.word} (+${state.wordsearchFeedback.points})`,
+                  at: state.wordsearchFeedback.seq
+                }
+              : null
+          }
+          resuming={Boolean(room.resumeAt && Date.now() + state.serverOffset < room.resumeAt)}
+        />
+      ) : room.memory ? (
+        <MemoryGame
+          memory={room.memory}
+          players={room.players}
+          you={you}
+          hostId={room.hostId ?? ''}
+          roomStatus={room.status}
+          connected={state.connection === 'open'}
+          serverOffset={state.serverOffset}
+          pausedAt={room.pausedAt}
+          resumeAt={room.resumeAt}
+          onFlip={(index) => send({ t: 'memory', index })}
+          onCursor={sendCursor}
+          onEndGame={isHost ? askEndGame : undefined}
         />
       ) : (
         <Game
@@ -641,14 +692,14 @@ export function RoomPage({ code }: { code: string }) {
           onSave={saveProfileAndSend}
         />
 
-        <Modal open={closeOpen} onClose={closeCloseDialog} title="Close this room?">
+        <Modal open={closeOpen} onClose={closeCloseDialog} title="Close this room?" className="confirm-modal">
           <div className="confirm-body">
             <p>
               This ends the room for everyone. There is no score to save, but the code stops
               working immediately.
             </p>
-            <div className="settings-actions">
-              <button className="button button-ghost" onClick={closeCloseDialog}>
+            <div className="confirm-actions">
+              <button className="button button-secondary" onClick={closeCloseDialog}>
                 Keep playing
               </button>
               <button className="button button-danger" onClick={closeRoom}>
@@ -658,14 +709,14 @@ export function RoomPage({ code }: { code: string }) {
           </div>
         </Modal>
 
-        <Modal open={endOpen} onClose={closeEndDialog} title="End this game?">
+        <Modal open={endOpen} onClose={closeEndDialog} title="End this game?" className="confirm-modal">
           <div className="confirm-body">
             <p>
               Everyone goes back to the lobby and this board is discarded. The round doesn't
               count for anything.
             </p>
-            <div className="settings-actions">
-              <button className="button button-ghost" onClick={closeEndDialog}>
+            <div className="confirm-actions">
+              <button className="button button-secondary" onClick={closeEndDialog}>
                 Keep playing
               </button>
               <button className="button button-danger" onClick={endGame}>

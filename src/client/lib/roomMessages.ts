@@ -110,6 +110,31 @@ export function createMessageHandler(ctx: MessageContext): (message: ServerMessa
       case 'mahjongShuffle':
         ctx.dispatch({ type: 'mahjongShuffle', tiles: message.tiles, shuffles: message.shuffles });
         break;
+      case 'wordsearchClaim': {
+        recentSeq += 1;
+        const seq = recentSeq;
+        ctx.dispatch({
+          type: 'wordsearchClaim',
+          wordsearch: message.wordsearch,
+          by: message.by,
+          word: message.word,
+          points: message.points,
+          streak: message.streak,
+          seq
+        });
+        ctx.schedule(() => ctx.dispatch({ type: 'wordsearchFeedbackClear', seq }), 1800);
+        break;
+      }
+      case 'wordsearchLockout':
+        ctx.dispatch({
+          type: 'wordsearchLockout',
+          by: message.by,
+          lockoutUntil: message.lockoutUntil
+        });
+        break;
+      case 'memoryState':
+        ctx.dispatch({ type: 'memoryState', memory: message.memory });
+        break;
       case 'closed':
         ctx.dispatch({ type: 'fatal', code: 'closed', message: message.message });
         ctx.onFatal();

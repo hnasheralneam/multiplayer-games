@@ -2,8 +2,18 @@ import { z } from 'zod';
 import type { ClientMessage } from '../shared/types';
 import type { CreateInput } from './registry';
 
+const gameEnum = z.enum([
+  'minesweeper',
+  'sudoku',
+  'klondike',
+  'freecell',
+  'mahjong',
+  'wordsearch',
+  'memory'
+]);
+
 const settings = z.object({
-  game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
+  game: gameEnum,
   preset: z.enum(['cozy', 'classic', 'big']),
   boardShape: z.enum(['square', 'hex']).optional(),
   lives: z.number().int().min(1).max(5),
@@ -11,7 +21,11 @@ const settings = z.object({
   lateJoin: z.boolean(),
   sudokuDifficulty: z.enum(['easy', 'medium', 'hard', 'extra']),
   klondikeDraw: z.union([z.literal(1), z.literal(3)]),
-  mahjongLayout: z.enum(['turtle', 'pyramid', 'cozy'])
+  mahjongLayout: z.enum(['turtle', 'pyramid', 'cozy']),
+  wordSearchPreset: z.enum(['cozy', 'classic', 'big']).optional(),
+  wordSearchMode: z.enum(['list', 'hint']).optional(),
+  memoryPreset: z.enum(['cozy', 'classic', 'large', 'huge', 'massive']).optional(),
+  memoryRevealMs: z.union([z.literal(1500), z.literal(2500), z.literal(3500)]).optional()
 });
 
 const slot = z.object({
@@ -55,6 +69,17 @@ const schema = z.discriminatedUnion('t', [
     b: z.number().int().min(0).max(143).optional(),
     i: z.number().int().min(0).max(143).nullable().optional()
   }),
+  z.object({
+    t: z.literal('wordsearch'),
+    r1: z.number().int().min(0).max(20),
+    c1: z.number().int().min(0).max(20),
+    r2: z.number().int().min(0).max(20),
+    c2: z.number().int().min(0).max(20)
+  }),
+  z.object({
+    t: z.literal('memory'),
+    index: z.number().int().min(0).max(120)
+  }),
   z.object({ t: z.literal('lobby') }),
   z.object({
     t: z.literal('cursor'),
@@ -78,14 +103,18 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 const createFields = {
-  game: z.enum(['minesweeper', 'sudoku', 'klondike', 'freecell', 'mahjong']),
+  game: gameEnum,
   preset: z.enum(['cozy', 'classic', 'big']),
   boardShape: z.enum(['square', 'hex']),
   lives: z.number().int(),
   maxPlayers: z.number().int(),
   lateJoin: z.boolean(),
   klondikeDraw: z.union([z.literal(1), z.literal(3)]),
-  mahjongLayout: z.enum(['turtle', 'pyramid', 'cozy'])
+  mahjongLayout: z.enum(['turtle', 'pyramid', 'cozy']),
+  wordSearchPreset: z.enum(['cozy', 'classic', 'big']),
+  wordSearchMode: z.enum(['list', 'hint']),
+  memoryPreset: z.enum(['cozy', 'classic', 'large', 'huge', 'massive']),
+  memoryRevealMs: z.union([z.literal(1500), z.literal(2500), z.literal(3500)])
 } as const;
 
 export function parseCreateInput(raw: unknown): CreateInput {

@@ -18,10 +18,6 @@ export function Logo({ small = false }: { small?: boolean }) {
       <span className="logo-mark">
         <IconMine size={small ? 18 : 22} />
       </span>
-      <span className="logo-word">
-        games
-        <span className="logo-tag">together</span>
-      </span>
     </Link>
   );
 }

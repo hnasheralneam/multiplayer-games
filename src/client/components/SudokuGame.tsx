@@ -321,16 +321,18 @@ export function SudokuGame({
               Erase
             </button>
           </div>
-          <p className="sudoku-help">
-            Tap a cell or steer with the arrows (or numpad 2/4/6/8), then a number. Shift +
-            number or N toggles pencil notes. Correct numbers lock and cannot be erased.
-          </p>
-          <div className="sudoku-legend">
-            <span><i className="legend-dot legend-given" /> given</span>
-            <span><i className="legend-dot legend-entry" /> filled</span>
-            <span><i className="legend-dot legend-locked" /> locked · final</span>
-            <span><i className="legend-dot legend-wrong" /> needs fixing</span>
-          </div>
+          {players.size > 1 && (
+            <div className="sudoku-legend">
+              <span><i className="legend-dot legend-player" /> dot is solver’s color</span>
+            </div>
+          )}
+          <details className="sudoku-help">
+            <summary>How to play</summary>
+            <p>
+              Tap a cell or steer with the arrows (or numpad 2/4/6/8), then a number. Shift +
+              number or N toggles pencil notes. Correct numbers lock and cannot be erased.
+            </p>
+          </details>
         </aside>
       </div>
     </section>

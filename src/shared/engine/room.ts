@@ -30,6 +30,8 @@ import {
   type JoinMessage,
   type MahjongPlayerStats,
   type MahjongResult,
+  type MemoryPlayerStats,
+  type MemoryResult,
   type PlayerStats,
   type PublicCell,
   type PublicFlag,
@@ -48,6 +50,8 @@ import {
   type SudokuDifficulty,
   type SudokuPlayerStats,
   type SudokuResult,
+  type WordSearchPlayerStats,
+  type WordSearchResult,
   type You
 } from '../types';
 import { randomName } from '../names';
@@ -79,6 +83,32 @@ import {
   shuffleRemaining,
   type MahjongState
 } from './mahjong';
+import {
+  MEMORY_REVEAL_MS,
+  MEMORY_REVEAL_OPTIONS,
+  isMemoryPresetId,
+  type MemoryState
+} from '../memory';
+import {
+  createMemory,
+  ensureMemoryPlayer,
+  flipMemoryCard,
+  getMemoryLeaderboard,
+  getNextMemoryExpiry,
+  settleExpiredMemoryFlips,
+  toPublicMemory
+} from './memory';
+import {
+  isWordSearchMode,
+  isWordSearchPresetId,
+  type WordSearchState
+} from '../wordsearch';
+import {
+  claimWord,
+  createWordSearch,
+  getWordSearchLeaderboard,
+  toPublicWordSearch
+} from './wordsearch';
 
 const HOST_MIGRATION_MS = 60_000;
 const LOBBY_SEAT_TTL_MS = 90_000;
@@ -173,6 +203,20 @@ interface MahjongRound {
   selections: Map<string, number>;
 }
 
+interface WordSearchRound {
+  id: string;
+  startedAt: number;
+  endedAt?: number;
+  state: WordSearchState;
+}
+
+interface MemoryRound {
+  id: string;
+  startedAt: number;
+  endedAt?: number;
+  state: MemoryState;
+}
+
 interface Round {
   id: string;
   seed: number;
@@ -205,7 +249,11 @@ export function defaultSettings(): RoomSettings {
     lateJoin: true,
     sudokuDifficulty: 'medium',
     klondikeDraw: 1,
-    mahjongLayout: 'turtle'
+    mahjongLayout: 'turtle',
+    wordSearchPreset: 'classic',
+    wordSearchMode: 'list',
+    memoryPreset: 'classic',
+    memoryRevealMs: MEMORY_REVEAL_MS
   };
 }
 
@@ -256,6 +304,26 @@ function resultScores(result: GameResult): TelemetryScore[] {
         name: stat.name,
         score: { matches: stat.matches }
       }));
+    case 'wordsearch':
+      return result.stats.map((stat) => ({
+        playerId: stat.playerId,
+        name: stat.name,
+        score: {
+          score: stat.score,
+          wordsFound: stat.wordsFound,
+          bestStreak: stat.bestStreak
+        }
+      }));
+    case 'memory':
+      return result.stats.map((stat) => ({
+        playerId: stat.playerId,
+        name: stat.name,
+        score: {
+          score: stat.score,
+          matches: stat.matches,
+          attempts: stat.attempts
+        }
+      }));
   }
 }
 
@@ -268,6 +336,10 @@ function roundDetails(settings: RoomSettings): Record<string, string | number> {
       return { variant: settings.game, draw: settings.klondikeDraw };
     case 'mahjong':
       return { layout: settings.mahjongLayout };
+    case 'wordsearch':
+      return { preset: settings.wordSearchPreset, mode: settings.wordSearchMode };
+    case 'memory':
+      return { preset: settings.memoryPreset, revealMs: settings.memoryRevealMs };
     default:
       return {
         preset: settings.preset,
@@ -294,6 +366,8 @@ export class Room {
   sudoku: SudokuRound | null = null;
   solitaire: SolitaireRound | null = null;
   mahjong: MahjongRound | null = null;
+  wordsearch: WordSearchRound | null = null;
+  memory: MemoryRound | null = null;
   lastResult: GameResult | null = null;
   countdownEndsAt?: number;
   resultsEndsAt?: number;
@@ -305,6 +379,7 @@ export class Room {
   private hostTimer?: ReturnType<typeof setTimeout>;
   private countdownTimer?: ReturnType<typeof setTimeout>;
   private resultsTimer?: ReturnType<typeof setTimeout>;
+  private memoryTimer?: ReturnType<typeof setTimeout>;
   private onDestroy: (code: string) => void;
   private destroyed = false;
 
@@ -468,6 +543,8 @@ export class Room {
       sudoku,
       solitaire,
       mahjong,
+      wordsearch: this.wordsearch ? toPublicWordSearch(this.wordsearch.state) : undefined,
+      memory: this.memory ? toPublicMemory(this.memory.state, Date.now()) : undefined,
       lastResult: includeResult ? this.lastResult ?? undefined : undefined
     };
   }
@@ -699,6 +776,8 @@ export class Room {
       this.solitaire.stats.set(player.id, 0);
     } else if (this.mahjong && this.status === 'playing') {
       this.mahjong.stats.set(player.id, 0);
+    } else if (this.memory && this.status === 'playing') {
+      ensureMemoryPlayer(this.memory.state, player.id);
     }
 
     this.trace({
@@ -790,6 +869,12 @@ export class Room {
       case 'mahjong':
         this.handleMahjongAction(client, message);
         break;
+      case 'wordsearch':
+        this.handleWordSearchClaim(client, message);
+        break;
+      case 'memory':
+        this.handleMemoryFlip(client, message);
+        break;
       case 'lobby':
         this.handleReturnLobby(client);
         break;
@@ -868,6 +953,26 @@ export class Room {
       if (now - player.lastSettingsAt < META_COOLDOWN_MS) return;
       player.lastSettingsAt = now;
     }
+    const wordSearchPreset = message.wordSearchPreset ?? this.settings.wordSearchPreset;
+    const wordSearchMode = message.wordSearchMode ?? this.settings.wordSearchMode;
+    const memoryPreset = message.memoryPreset ?? this.settings.memoryPreset;
+    const memoryRevealMs = message.memoryRevealMs ?? this.settings.memoryRevealMs;
+    if (!isWordSearchPresetId(wordSearchPreset)) {
+      this.error(client, 'bad_message', 'That Word Search size is not supported.');
+      return;
+    }
+    if (!isWordSearchMode(wordSearchMode)) {
+      this.error(client, 'bad_message', 'That Word Search mode is not supported.');
+      return;
+    }
+    if (!isMemoryPresetId(memoryPreset)) {
+      this.error(client, 'bad_message', 'That Memory size is not supported.');
+      return;
+    }
+    if (!(MEMORY_REVEAL_OPTIONS as readonly number[]).includes(memoryRevealMs)) {
+      this.error(client, 'bad_message', 'That Memory reveal time is not supported.');
+      return;
+    }
     this.settings = {
       game: message.game,
       preset: message.preset,
@@ -880,7 +985,11 @@ export class Room {
       lateJoin: message.lateJoin,
       sudokuDifficulty: message.sudokuDifficulty,
       klondikeDraw: message.klondikeDraw,
-      mahjongLayout: message.mahjongLayout
+      mahjongLayout: message.mahjongLayout,
+      wordSearchPreset,
+      wordSearchMode,
+      memoryPreset,
+      memoryRevealMs
     };
     this.touch();
     this.broadcastRoom();
@@ -942,6 +1051,9 @@ export class Room {
       };
       this.round = null;
       this.solitaire = null;
+      this.mahjong = null;
+      this.wordsearch = null;
+      this.memory = null;
     } else if (isSolitaireVariant(this.settings.game)) {
       this.solitaire = {
         id: newId(),
@@ -958,6 +1070,8 @@ export class Room {
       this.round = null;
       this.sudoku = null;
       this.mahjong = null;
+      this.wordsearch = null;
+      this.memory = null;
     } else if (this.settings.game === 'mahjong') {
       this.mahjong = {
         id: newId(),
@@ -970,6 +1084,47 @@ export class Room {
       this.round = null;
       this.sudoku = null;
       this.solitaire = null;
+      this.wordsearch = null;
+      this.memory = null;
+    } else if (this.settings.game === 'wordsearch') {
+      const wsId = newId();
+      this.wordsearch = {
+        id: wsId,
+        startedAt: now,
+        state: createWordSearch({
+          id: wsId,
+          preset: this.settings.wordSearchPreset,
+          mode: this.settings.wordSearchMode,
+          seed: randInt(0, 2 ** 31 - 1),
+          now
+        })
+      };
+      this.round = null;
+      this.sudoku = null;
+      this.solitaire = null;
+      this.mahjong = null;
+      this.memory = null;
+    } else if (this.settings.game === 'memory') {
+      const memId = newId();
+      const memState = createMemory({
+        preset: this.settings.memoryPreset,
+        revealMs: this.settings.memoryRevealMs,
+        seed: randInt(0, 2 ** 31 - 1),
+        now
+      });
+      for (const id of this.players.keys()) {
+        ensureMemoryPlayer(memState, id);
+      }
+      this.memory = {
+        id: memId,
+        startedAt: now,
+        state: memState
+      };
+      this.round = null;
+      this.sudoku = null;
+      this.solitaire = null;
+      this.mahjong = null;
+      this.wordsearch = null;
     } else {
       const { width, height, mines, lives, boardShape } = this.settings;
       this.round = {
@@ -993,7 +1148,10 @@ export class Room {
       this.sudoku = null;
       this.solitaire = null;
       this.mahjong = null;
+      this.wordsearch = null;
+      this.memory = null;
     }
+    this.clearMemoryTimer();
     this.status = 'playing';
     this.lastResult = null;
     this.countdownEndsAt = undefined;
@@ -1002,7 +1160,8 @@ export class Room {
     this.resumeAt = undefined;
     if (this.resultsTimer) clearTimeout(this.resultsTimer);
     this.resultsTimer = undefined;
-    const active = this.round ?? this.sudoku ?? this.solitaire ?? this.mahjong;
+    const active =
+      this.round ?? this.sudoku ?? this.solitaire ?? this.mahjong ?? this.wordsearch ?? this.memory;
     if (active) {
       this.trace({
         t: 'round_started',
@@ -1629,6 +1788,188 @@ export class Room {
     this.broadcastRoom(undefined, true);
   }
 
+  private clearMemoryTimer(): void {
+    if (this.memoryTimer) clearTimeout(this.memoryTimer);
+    this.memoryTimer = undefined;
+  }
+
+  private scheduleMemoryExpiry(): void {
+    this.clearMemoryTimer();
+    const memory = this.memory;
+    if (!memory || this.status !== 'playing') return;
+    const next = getNextMemoryExpiry(memory.state);
+    if (next === null) return;
+    const delay = Math.max(0, next - Date.now());
+    this.memoryTimer = setTimeout(() => {
+      this.memoryTimer = undefined;
+      if (!this.memory || this.status !== 'playing') return;
+      const now = Date.now();
+      const settled = settleExpiredMemoryFlips(this.memory.state, now);
+      if (settled.length > 0) {
+        this.broadcast({ t: 'memoryState', memory: toPublicMemory(this.memory.state, now) });
+      }
+      this.scheduleMemoryExpiry();
+    }, delay);
+  }
+
+  private handleWordSearchClaim(
+    client: Client,
+    message: Extract<ClientMessage, { t: 'wordsearch' }>
+  ): void {
+    const player = this.playerFor(client);
+    const wordsearch =
+      this.status === 'playing' && this.settings.game === 'wordsearch' ? this.wordsearch : null;
+    if (!player || !wordsearch) return;
+    const now = Date.now();
+    if (this.resumeAt && now < this.resumeAt) {
+      this.error(client, 'resuming', 'The board is resuming.');
+      return;
+    }
+    if (now - player.lastActionAt < ACTION_COOLDOWN_MS) return;
+    player.lastActionAt = now;
+
+    const result = claimWord(
+      wordsearch.state,
+      player.id,
+      message.r1,
+      message.c1,
+      message.r2,
+      message.c2,
+      now
+    );
+    if (!result.ok) {
+      if (result.reason === 'invalid') {
+        this.touch();
+        this.broadcast({
+          t: 'wordsearchLockout',
+          by: player.id,
+          lockoutUntil: result.lockoutUntil
+        });
+      }
+      return;
+    }
+
+    this.touch();
+    if (result.finished) {
+      this.endWordSearch();
+      return;
+    }
+    this.broadcast({
+      t: 'wordsearchClaim',
+      wordsearch: toPublicWordSearch(wordsearch.state),
+      by: player.id,
+      word: result.word,
+      points: result.points,
+      streak: result.streak
+    });
+  }
+
+  private endWordSearch(): void {
+    const wordsearch = this.wordsearch;
+    if (!wordsearch || this.status !== 'playing') return;
+    const now = Date.now();
+    wordsearch.endedAt = now;
+    this.status = 'results';
+    this.pausedAt = undefined;
+    this.resumeAt = undefined;
+    this.wordsearch = null;
+    const byId = new Map(this.sortedPlayers().map((p) => [p.id, p]));
+    const stats: WordSearchPlayerStats[] = getWordSearchLeaderboard(wordsearch.state).map(
+      (entry) => {
+        const player = byId.get(entry.playerId);
+        return {
+          ...entry,
+          name: player?.name ?? 'Player',
+          avatar: player?.avatar ?? AVATARS[0],
+          color: player?.color ?? PLAYER_COLORS[0]
+        };
+      }
+    );
+    this.lastResult = {
+      game: 'wordsearch',
+      result: 'won',
+      endedAt: now,
+      durationMs: now - wordsearch.startedAt,
+      preset: wordsearch.state.preset,
+      mode: wordsearch.state.mode,
+      themeLabel: wordsearch.state.themeLabel,
+      totalWords: wordsearch.state.words.length,
+      stats
+    } satisfies WordSearchResult;
+    this.traceRoundEnd(wordsearch.id, wordsearch.startedAt);
+    this.scheduleResultsReturn();
+    this.touch();
+    this.broadcastRoom(undefined, true);
+  }
+
+  private handleMemoryFlip(
+    client: Client,
+    message: Extract<ClientMessage, { t: 'memory' }>
+  ): void {
+    const player = this.playerFor(client);
+    const memory =
+      this.status === 'playing' && this.settings.game === 'memory' ? this.memory : null;
+    if (!player || !memory) return;
+    const now = Date.now();
+    if (this.resumeAt && now < this.resumeAt) {
+      this.error(client, 'resuming', 'The board is resuming.');
+      return;
+    }
+    if (now - player.lastActionAt < ACTION_COOLDOWN_MS) return;
+    player.lastActionAt = now;
+
+    const result = flipMemoryCard(memory.state, player.id, message.index, now);
+    if (!result.ok) {
+      this.scheduleMemoryExpiry();
+      return;
+    }
+
+    this.touch();
+    if (result.outcome === 'match' && result.finished) {
+      this.clearMemoryTimer();
+      this.endMemory();
+      return;
+    }
+    this.broadcast({ t: 'memoryState', memory: toPublicMemory(memory.state, now) });
+    this.scheduleMemoryExpiry();
+  }
+
+  private endMemory(): void {
+    const memory = this.memory;
+    if (!memory || this.status !== 'playing') return;
+    const now = Date.now();
+    memory.endedAt = now;
+    this.clearMemoryTimer();
+    this.status = 'results';
+    this.pausedAt = undefined;
+    this.resumeAt = undefined;
+    this.memory = null;
+    const byId = new Map(this.sortedPlayers().map((p) => [p.id, p]));
+    const stats: MemoryPlayerStats[] = getMemoryLeaderboard(memory.state).map((entry) => {
+      const player = byId.get(entry.playerId);
+      return {
+        ...entry,
+        name: player?.name ?? 'Player',
+        avatar: player?.avatar ?? AVATARS[0],
+        color: player?.color ?? PLAYER_COLORS[0]
+      };
+    });
+    this.lastResult = {
+      game: 'memory',
+      result: 'won',
+      endedAt: now,
+      durationMs: now - memory.startedAt,
+      preset: memory.state.preset,
+      totalPairs: memory.state.pairs,
+      revealMs: memory.state.revealMs,
+      stats
+    } satisfies MemoryResult;
+    this.traceRoundEnd(memory.id, memory.startedAt);
+    this.scheduleResultsReturn();
+    this.touch();
+    this.broadcastRoom(undefined, true);
+  }
+
   private traceRoundEnd(roundId: string, startedAt: number): void {
     const result = this.lastResult;
     if (!result) return;
@@ -1695,6 +2036,42 @@ export class Room {
       });
       return;
     }
+    if (this.wordsearch) {
+      const ws = this.wordsearch;
+      this.trace({
+        t: 'round_ended',
+        roomId: this.id,
+        roundId: ws.id,
+        game: 'wordsearch',
+        at: now,
+        startedAt: ws.startedAt,
+        result: 'abandoned',
+        scores: getWordSearchLeaderboard(ws.state).map((entry) => ({
+          playerId: entry.playerId,
+          name: this.players.get(entry.playerId)?.name ?? 'Player',
+          score: { score: entry.score, wordsFound: entry.wordsFound }
+        }))
+      });
+      return;
+    }
+    if (this.memory) {
+      const mem = this.memory;
+      this.trace({
+        t: 'round_ended',
+        roomId: this.id,
+        roundId: mem.id,
+        game: 'memory',
+        at: now,
+        startedAt: mem.startedAt,
+        result: 'abandoned',
+        scores: getMemoryLeaderboard(mem.state).map((entry) => ({
+          playerId: entry.playerId,
+          name: this.players.get(entry.playerId)?.name ?? 'Player',
+          score: { score: entry.score, matches: entry.matches }
+        }))
+      });
+      return;
+    }
     const solitaire = this.solitaire;
     const mahjong = this.mahjong;
     const shared = solitaire ?? mahjong;
@@ -1747,6 +2124,9 @@ export class Room {
     this.sudoku = null;
     this.solitaire = null;
     this.mahjong = null;
+    this.wordsearch = null;
+    this.memory = null;
+    this.clearMemoryTimer();
     if (!keepResult) this.lastResult = null;
     this.status = 'lobby';
     this.touch();
@@ -1804,6 +2184,9 @@ export class Room {
       this.sudoku = null;
       this.solitaire = null;
       this.mahjong = null;
+      this.wordsearch = null;
+      this.memory = null;
+      this.clearMemoryTimer();
       this.lastResult = null;
       this.pausedAt = undefined;
       this.resumeAt = undefined;

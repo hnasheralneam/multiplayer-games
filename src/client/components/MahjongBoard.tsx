@@ -100,7 +100,7 @@ export const MahjongBoard = memo(function MahjongBoard({
     const update = () => {
       const stageTop = stage.getBoundingClientRect().top + window.scrollY;
       const viewportH = window.visualViewport?.height ?? window.innerHeight;
-      const availableH = Math.max(240, viewportH - stageTop - 86);
+      const availableH = Math.max(240, viewportH - stageTop - 120);
       const stageW = stage.clientWidth - 38;
       const width = Math.floor(Math.max(420, Math.min(stageW, availableH * aspect)));
       setFitWidth((prev) => (prev === width ? prev : width));

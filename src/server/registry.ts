@@ -17,6 +17,8 @@ import {
   type RoomSettings
 } from '../shared/types';
 import { isMahjongLayout } from '../shared/mahjong';
+import { MEMORY_REVEAL_OPTIONS, isMemoryPresetId } from '../shared/memory';
+import { isWordSearchMode, isWordSearchPresetId } from '../shared/wordsearch';
 import { randInt, setTokenHash } from '../shared/engine/crypto';
 import type { TelemetrySink } from '../shared/engine/telemetry';
 import { Room, defaultSettings, hashToken, newToken } from '../shared/engine/room';
@@ -36,6 +38,10 @@ export interface CreateInput {
   lateJoin?: boolean;
   klondikeDraw?: number;
   mahjongLayout?: string;
+  wordSearchPreset?: string;
+  wordSearchMode?: string;
+  memoryPreset?: string;
+  memoryRevealMs?: number;
 }
 
 export type CreateResult =
@@ -84,6 +90,21 @@ export class RoomRegistry {
     };
     if (input.mahjongLayout && isMahjongLayout(input.mahjongLayout)) {
       settings.mahjongLayout = input.mahjongLayout;
+    }
+    if (typeof input.wordSearchPreset === 'string' && isWordSearchPresetId(input.wordSearchPreset)) {
+      settings.wordSearchPreset = input.wordSearchPreset;
+    }
+    if (typeof input.wordSearchMode === 'string' && isWordSearchMode(input.wordSearchMode)) {
+      settings.wordSearchMode = input.wordSearchMode;
+    }
+    if (typeof input.memoryPreset === 'string' && isMemoryPresetId(input.memoryPreset)) {
+      settings.memoryPreset = input.memoryPreset;
+    }
+    if (
+      typeof input.memoryRevealMs === 'number' &&
+      (MEMORY_REVEAL_OPTIONS as readonly number[]).includes(input.memoryRevealMs)
+    ) {
+      settings.memoryRevealMs = input.memoryRevealMs;
     }
 
     let code = '';

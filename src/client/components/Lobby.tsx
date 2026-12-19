@@ -20,6 +20,20 @@ import {
   type You
 } from '../../shared/types';
 import { MAHJONG_LAYOUTS, MAHJONG_LAYOUT_IDS, mahjongTileTotal } from '../../shared/mahjong';
+import {
+  MEMORY_PRESETS,
+  MEMORY_PRESET_IDS,
+  MEMORY_REVEAL_OPTIONS,
+  type MemoryPresetId
+} from '../../shared/memory';
+import {
+  WORDSEARCH_MODE_IDS,
+  WORDSEARCH_MODE_LABELS,
+  WORDSEARCH_PRESETS,
+  WORDSEARCH_PRESET_IDS,
+  type WordSearchMode,
+  type WordSearchPresetId
+} from '../../shared/wordsearch';
 import { InvitePanel } from './InvitePanel';
 import { Avatar } from './ui';
 import { GameIcon } from './GameIcon';
@@ -63,6 +77,10 @@ export function Lobby({
   const sudoku = game === 'sudoku';
   const solitaire = isSolitaireVariant(game);
   const mahjong = game === 'mahjong';
+  const wordsearch = game === 'wordsearch';
+  const memory = game === 'memory';
+  const wsPreset = WORDSEARCH_PRESETS[room.settings.wordSearchPreset];
+  const memPreset = MEMORY_PRESETS[room.settings.memoryPreset];
   const gameMeta = GAME_META[game];
   const presetLabel =
     room.settings.preset === 'cozy' ? 'Cozy' : room.settings.preset === 'big' ? 'Big' : 'Classic';
@@ -81,7 +99,7 @@ export function Lobby({
     : gameMeta.label;
   const startLabel = duo && duoWaiting
     ? 'Waiting for friend'
-    : solitaire || mahjong
+    : solitaire || mahjong || wordsearch || memory
       ? `Start ${gameMeta.label}`
       : sudoku
         ? 'Start Sudoku'
@@ -97,7 +115,11 @@ export function Lobby({
         ? '8 columns · 4 free cells'
         : mahjong
           ? `${mahjongTileTotal(room.settings.mahjongLayout)} tiles · ${MAHJONG_LAYOUTS[room.settings.mahjongLayout].label.toLowerCase()} stack`
-          : `${room.settings.boardShape === 'hex' ? 'Hex · ' : ''}${room.settings.mines} mines · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`;
+          : wordsearch
+            ? `${wsPreset.rows}×${wsPreset.cols} · ${wsPreset.wordCount} words · ${WORDSEARCH_MODE_LABELS[room.settings.wordSearchMode].label}`
+            : memory
+              ? `${memPreset.cols}×${memPreset.rows} · ${memPreset.pairs} pairs · ${(room.settings.memoryRevealMs / 1000).toFixed(1)}s peek`
+              : `${room.settings.boardShape === 'hex' ? 'Hex · ' : ''}${room.settings.mines} mines · ${room.settings.lives} shared ${room.settings.lives === 1 ? 'life' : 'lives'}`;
 
   const changeGame = (next: GameKind) => {
     if (!isHost || next === game) return;
@@ -129,6 +151,22 @@ export function Lobby({
 
   const changeMahjongLayout = (next: MahjongLayout) => {
     onSettingsChange({ ...room.settings, mahjongLayout: next });
+  };
+
+  const changeWordSearchPreset = (next: WordSearchPresetId) => {
+    onSettingsChange({ ...room.settings, wordSearchPreset: next });
+  };
+
+  const changeWordSearchMode = (next: WordSearchMode) => {
+    onSettingsChange({ ...room.settings, wordSearchMode: next });
+  };
+
+  const changeMemoryPreset = (next: MemoryPresetId) => {
+    onSettingsChange({ ...room.settings, memoryPreset: next });
+  };
+
+  const changeMemoryRevealMs = (next: number) => {
+    onSettingsChange({ ...room.settings, memoryRevealMs: next });
   };
 
   const changeSeats = (maxPlayers: number) => {
@@ -340,6 +378,92 @@ export function Lobby({
                         })}
                       </div>
                     </div>
+                  ) : wordsearch ? (
+                    <>
+                      <div className="quick-setting">
+                        <span className="quick-setting-label">Grid</span>
+                        <div className="quick-sizes" role="group" aria-label="Word Search size">
+                          {WORDSEARCH_PRESET_IDS.map((id) => {
+                            const option = WORDSEARCH_PRESETS[id];
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                className={`quick-size ${room.settings.wordSearchPreset === id ? 'quick-size-on' : ''}`}
+                                onClick={() => changeWordSearchPreset(id)}
+                                aria-pressed={room.settings.wordSearchPreset === id}
+                                disabled={!connected}
+                              >
+                                <strong>{option.label}</strong>
+                                <span>
+                                  {option.rows}×{option.cols} · {option.wordCount}w
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="quick-setting">
+                        <span className="quick-setting-label">Word list</span>
+                        <div className="quick-sizes" role="group" aria-label="Word Search mode">
+                          {WORDSEARCH_MODE_IDS.map((id) => (
+                            <button
+                              key={id}
+                              type="button"
+                              className={`quick-size ${room.settings.wordSearchMode === id ? 'quick-size-on' : ''}`}
+                              onClick={() => changeWordSearchMode(id)}
+                              aria-pressed={room.settings.wordSearchMode === id}
+                              disabled={!connected}
+                            >
+                              <strong>{WORDSEARCH_MODE_LABELS[id].label}</strong>
+                              <span>{WORDSEARCH_MODE_LABELS[id].hint}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  ) : memory ? (
+                    <>
+                      <div className="quick-setting">
+                        <span className="quick-setting-label">Pairs</span>
+                        <div className="quick-sizes" role="group" aria-label="Memory size">
+                          {MEMORY_PRESET_IDS.map((id) => {
+                            const option = MEMORY_PRESETS[id];
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                className={`quick-size ${room.settings.memoryPreset === id ? 'quick-size-on' : ''}`}
+                                onClick={() => changeMemoryPreset(id)}
+                                aria-pressed={room.settings.memoryPreset === id}
+                                disabled={!connected}
+                              >
+                                <strong>{option.label}</strong>
+                                <span>{option.pairs} pairs</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="quick-setting">
+                        <span className="quick-setting-label">Peek time</span>
+                        <div className="quick-sizes" role="group" aria-label="Memory peek time">
+                          {MEMORY_REVEAL_OPTIONS.map((ms) => (
+                            <button
+                              key={ms}
+                              type="button"
+                              className={`quick-size ${room.settings.memoryRevealMs === ms ? 'quick-size-on' : ''}`}
+                              onClick={() => changeMemoryRevealMs(ms)}
+                              aria-pressed={room.settings.memoryRevealMs === ms}
+                              disabled={!connected}
+                            >
+                              <strong>{(ms / 1000).toFixed(1)}s</strong>
+                              <span>cooldown</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
                   ) : !solitaire ? (
                     <>
                       <div className="quick-setting">
@@ -424,14 +548,38 @@ export function Lobby({
               </>
             ) : (
               <>
-                <h2>{host ? `Waiting for ${host.name}.` : 'Waiting for the host.'}</h2>
-                <p className="waiting-copy">
-                  {host ? `${host.name} picks the game and starts it.` : 'Not here yet.'}
-                </p>
-                <div className="waiting-bar" aria-hidden="true">
-                  <span />
+                <div className="waiting-heading">
+                  <h2>{host ? `Waiting for ${host.name}.` : 'Waiting for the host.'}</h2>
+                  <p className="waiting-copy">
+                    {host ? `${host.name} picks the game and starts it.` : 'Not here yet.'}
+                  </p>
                 </div>
-                <p className="game-spec">{spec}</p>
+                <div className="waiting-stage" aria-hidden="true">
+                  <div className="waiting-grid">
+                    {Array.from({ length: 25 }, (_, i) => {
+                      const row = Math.floor(i / 5);
+                      const col = i % 5;
+                      const delay = (row + col) * 0.14;
+                      return (
+                        <span
+                          key={i}
+                          className="waiting-tile"
+                          style={{ ['--tile-delay' as string]: `${delay.toFixed(2)}s` }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="waiting-emblem">
+                    <span className="waiting-orbit">
+                      <span className="waiting-orbit-dot" />
+                    </span>
+                    <span className="waiting-ripple" />
+                    <span className="waiting-ripple waiting-ripple-late" />
+                    <span className="waiting-badge" key={game}>
+                      <GameIcon game={game} size={28} />
+                    </span>
+                  </div>
+                </div>
               </>
             )}
           </section>
@@ -451,9 +599,13 @@ export function Lobby({
               ? `${gameMeta.label} · ${game === 'klondike' ? `draw ${room.settings.klondikeDraw}` : 'free cells'}`
               : mahjong
                 ? `${gameMeta.label} · ${MAHJONG_LAYOUTS[room.settings.mahjongLayout].label}`
-                : sudoku
-                  ? `Sudoku · ${difficulty.label}`
-                  : `${presetLabel}${room.settings.boardShape === 'hex' ? ' Hex' : ''} · ${room.settings.width}×${room.settings.height}`}
+                : wordsearch
+                  ? `${gameMeta.label} · ${wsPreset.label}`
+                  : memory
+                    ? `${gameMeta.label} · ${memPreset.pairs} pairs`
+                    : sudoku
+                      ? `Sudoku · ${difficulty.label}`
+                      : `${presetLabel}${room.settings.boardShape === 'hex' ? ' Hex' : ''} · ${room.settings.width}×${room.settings.height}`}
           </span>
           <button className="button button-primary" onClick={onStart} disabled={startDisabled}>
             {startLabel}

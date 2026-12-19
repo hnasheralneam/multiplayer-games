@@ -192,7 +192,6 @@ const Cell = memo(function Cell({
         <span className="tile-number">{value}</span>
       ) : null}
       {wrongFlag && <span className="tile-wrong-mark" aria-hidden="true">×</span>}
-      {recentColor && <span className="tile-ring" aria-hidden="true" />}
       {!revealed && mode === 'flag' && !flagged && <span className="tile-mode-hint" aria-hidden="true" />}
     </button>
   );

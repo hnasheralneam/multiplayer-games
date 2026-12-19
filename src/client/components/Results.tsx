@@ -4,14 +4,18 @@ import {
   SUDOKU_DIFFICULTIES,
   type Avatar as AvatarType,
   type MahjongResult,
+  type MemoryResult,
   type PublicPlayer,
   type PublicRoom,
   type RoundResult,
   type SolitaireResult,
   type SudokuResult,
+  type WordSearchResult,
   type You
 } from '../../shared/types';
 import { MAHJONG_LAYOUTS } from '../../shared/mahjong';
+import { MEMORY_PRESETS } from '../../shared/memory';
+import { WORDSEARCH_PRESETS } from '../../shared/wordsearch';
 import { copyText } from '../lib/copy';
 import { formatClock, percent, plural } from '../lib/format';
 import { Board } from './Board';
@@ -100,19 +104,15 @@ function LobbyReturn({
           onClick={onLobby}
           disabled={!connected}
         >
-          Back to the lobby
+          Back to lobby
+          <span className="lobby-return-timer">{remaining}s</span>
         </button>
       ) : (
         <div className="lobby-return-wait">
-          <span>Back to the lobby</span>
+          <span>Back to lobby in</span>
           <strong>{remaining}s</strong>
         </div>
       )}
-      <span className="lobby-return-note">
-        {isHost
-          ? `Auto-returns in ${remaining}s. Pick the next game together.`
-          : 'The host can stay or pick a new game.'}
-      </span>
     </div>
   );
 }
@@ -396,7 +396,6 @@ function ResultsCard({
           <span className="results-icon">{view.icon}</span>
           <span className="eyebrow">{view.eyebrow}</span>
           <h1>{view.headline}</h1>
-          <p className="results-lede">{view.lede}</p>
         </div>
 
         <div className="result-metrics">
@@ -408,37 +407,54 @@ function ResultsCard({
           ))}
         </div>
 
-        <div className="result-stats">
-          <div className="result-stats-head">
-            <span>{view.statsTitle}</span>
-            <span>{view.primaryLabel}</span>
-            <span>{view.secondaryLabel ?? ''}</span>
-          </div>
-          {view.rows.map((row) => (
-            <div className="result-row" key={row.key}>
-              <span className="result-player">
-                <Avatar avatar={row.avatar} color={row.color} size={30} />
-                <span className="result-name">
-                  <span className="result-name-label">{row.name}</span>
-                  {row.you && <em>you</em>}
-                  {row.badge && <span className="result-badge">{row.badge}</span>}
-                </span>
-                {row.share !== undefined && (
-                  <span className="result-share">
-                    <span className="result-bar">
-                      <span
-                        style={{ width: `${Math.max(2, row.share * 100)}%`, background: row.color }}
-                      />
-                    </span>
-                    <strong>{percent(row.share)}</strong>
-                  </span>
-                )}
-              </span>
-              <span className="result-stat">{row.primary}</span>
-              <span className="result-stat">{row.secondary}</span>
+        {view.rows.length > 1 ? (
+          <div className="result-stats">
+            <div className="result-stats-head">
+              <span>{view.statsTitle}</span>
+              <span>{view.primaryLabel}</span>
+              <span>{view.secondaryLabel ?? ''}</span>
             </div>
-          ))}
-        </div>
+            {view.rows.map((row) => (
+              <div className="result-row" key={row.key}>
+                <span className="result-player">
+                  <Avatar avatar={row.avatar} color={row.color} size={30} />
+                  <span className="result-player-main">
+                    <span className="result-name">
+                      <span className="result-name-label">{row.name}</span>
+                      {row.you && <em>you</em>}
+                      {row.badge && <span className="result-badge">{row.badge}</span>}
+                    </span>
+                    {row.share !== undefined && (
+                      <span className="result-share">
+                        <span className="result-bar">
+                          <span
+                            style={{ width: `${Math.max(2, row.share * 100)}%`, background: row.color }}
+                          />
+                        </span>
+                        <strong>{percent(row.share)}</strong>
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <span className="result-stat">{row.primary}</span>
+                <span className="result-stat">{row.secondary}</span>
+              </div>
+            ))}
+          </div>
+        ) : view.rows.length === 1 ? (
+          <div className="result-solo-stats">
+            <span className="result-solo-item">
+              <span className="result-solo-label">{view.primaryLabel}</span>
+              <span className="result-stat">{view.rows[0].primary}</span>
+            </span>
+            {view.secondaryLabel && view.rows[0].secondary !== undefined && (
+              <span className="result-solo-item">
+                <span className="result-solo-label">{view.secondaryLabel}</span>
+                <span className="result-stat">{view.rows[0].secondary}</span>
+              </span>
+            )}
+          </div>
+        ) : null}
 
         <LobbyReturn
           room={room}
@@ -449,31 +465,23 @@ function ResultsCard({
         />
 
         <div className="results-actions">
-          <button className="button button-secondary" onClick={() => void copy()}>
-            {copied ? <IconCheck size={17} /> : <IconCopy size={17} />}
+          <button className="button button-secondary button-sm" onClick={() => void copy()}>
+            {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
             {copied ? 'Copied' : 'Copy result'}
           </button>
           {view.hasBoard && (
-            <button className="button button-ghost" onClick={() => setShowBoard(true)}>
-              <IconEye size={17} /> See the {view.boardLabel}
+            <button className="button button-ghost button-sm" onClick={() => setShowBoard(true)}>
+              <IconEye size={15} /> See the {view.boardLabel}
             </button>
           )}
-        </div>
-
-        <div className="results-foot">
-          <span>
-            Room <strong>{room.code}</strong> stays open. Same table, next game.
-          </span>
-          <span className="results-foot-actions">
-            {!solo && (
-              <button className="text-button" onClick={onInvite}>
-                <IconShare size={14} /> Invite someone
-              </button>
-            )}
-            <button className="text-button" onClick={onLeave}>
-              Leave
+          {!solo && (
+            <button className="text-button" onClick={onInvite}>
+              <IconShare size={14} /> Invite
             </button>
-          </span>
+          )}
+          <button className="text-button" onClick={onLeave}>
+            Leave
+          </button>
         </div>
       </div>
 
@@ -486,6 +494,88 @@ function ResultsCard({
   );
 }
 
+function wordsearchView(result: WordSearchResult, you: You): ResultView {
+  const winner = result.stats[0];
+  const presetLabel = WORDSEARCH_PRESETS[result.preset].label;
+  return {
+    won: true,
+    icon: <GameIcon game="wordsearch" size={28} />,
+    eyebrow: `Word Search · ${result.themeLabel}`,
+    headline: winner ? `${winner.name} wins!` : 'All words found.',
+    lede: `${presetLabel} · ${result.totalWords} words claimed in ${formatClock(result.durationMs / 1000)}.`,
+    metrics: [
+      ['Time', formatClock(result.durationMs / 1000)],
+      ['Theme', result.themeLabel],
+      ['Words', String(result.totalWords)],
+      ['Top score', winner ? String(winner.score) : '0']
+    ],
+    statsTitle: 'Leaderboard',
+    primaryLabel: 'Score',
+    secondaryLabel: 'Words',
+    rows: result.stats.map((stat, index) => ({
+      key: stat.playerId,
+      avatar: stat.avatar,
+      color: stat.color,
+      name: stat.name,
+      you: stat.playerId === you.id,
+      badge: index === 0 && result.stats.length > 1 ? 'winner' : undefined,
+      primary: stat.score,
+      secondary: stat.wordsFound
+    })),
+    copyText: (() => {
+      const players = result.stats
+        .map((stat) => `${stat.avatar} ${stat.name} ${stat.score} pts (${stat.wordsFound}w)`)
+        .join(' · ');
+      return `🔍 Word Search (${result.themeLabel})\n🕒 ${formatClock(result.durationMs / 1000)}\n${players}`;
+    })(),
+    boardTitle: 'Word Search',
+    boardLabel: 'board',
+    hasBoard: false,
+    board: null
+  };
+}
+
+function memoryView(result: MemoryResult, you: You): ResultView {
+  const winner = result.stats[0];
+  const preset = MEMORY_PRESETS[result.preset];
+  return {
+    won: true,
+    icon: <GameIcon game="memory" size={28} />,
+    eyebrow: `Memory · ${preset.label}`,
+    headline: winner ? `${winner.name} wins!` : 'Board cleared.',
+    lede: `${preset.cols}×${preset.rows} (${result.totalPairs} pairs) cleared in ${formatClock(result.durationMs / 1000)}.`,
+    metrics: [
+      ['Time', formatClock(result.durationMs / 1000)],
+      ['Pairs', String(result.totalPairs)],
+      ['Peek', `${(result.revealMs / 1000).toFixed(1)}s`],
+      ['Top score', winner ? String(winner.score) : '0']
+    ],
+    statsTitle: 'Leaderboard',
+    primaryLabel: 'Score',
+    secondaryLabel: 'Pairs',
+    rows: result.stats.map((stat, index) => ({
+      key: stat.playerId,
+      avatar: stat.avatar,
+      color: stat.color,
+      name: stat.name,
+      you: stat.playerId === you.id,
+      badge: index === 0 && result.stats.length > 1 ? 'winner' : undefined,
+      primary: stat.score,
+      secondary: stat.matches
+    })),
+    copyText: (() => {
+      const players = result.stats
+        .map((stat) => `${stat.avatar} ${stat.name} ${stat.score} pts (${stat.matches}p)`)
+        .join(' · ');
+      return `🃏 Memory (${preset.label} · ${result.totalPairs} pairs)\n🕒 ${formatClock(result.durationMs / 1000)}\n${players}`;
+    })(),
+    boardTitle: 'Memory',
+    boardLabel: 'board',
+    hasBoard: false,
+    board: null
+  };
+}
+
 export function Results({ room, you, connected, serverOffset, onLobby, onInvite, onLeave, solo }: ResultsProps) {
   const result = room.lastResult;
 
@@ -496,6 +586,8 @@ export function Results({ room, you, connected, serverOffset, onLobby, onInvite,
       return solitaireView(result, room, you);
     }
     if (result.game === 'mahjong') return mahjongView(result, room, you);
+    if (result.game === 'wordsearch') return wordsearchView(result, you);
+    if (result.game === 'memory') return memoryView(result, you);
     if (result.game === 'minesweeper') return minesweeperView(result, room, you);
     return null;
 

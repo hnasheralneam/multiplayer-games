@@ -124,11 +124,13 @@ export function SolitaireGame({
         }
         right={
           <>
-            <span>
-              {solitaire.passes > 0
-                ? `${solitaire.passes} pass${solitaire.passes === 1 ? '' : 'es'}`
-                : 'Unlimited passes'}
-            </span>
+            {solitaire.variant === 'klondike' && (
+              <span>
+                {solitaire.passes > 0
+                  ? `${solitaire.passes} pass${solitaire.passes === 1 ? '' : 'es'}`
+                  : 'Unlimited passes'}
+              </span>
+            )}
             <button
               type="button"
               className="hud-undo"

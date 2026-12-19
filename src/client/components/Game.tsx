@@ -10,7 +10,7 @@ import type { PublicRoom, You } from '../../shared/types';
 import { Board } from './Board';
 import { GameHud, HudEndGame, HudTimer } from './GameHud';
 import { Hearts, useNow } from './ui';
-import { IconEye, IconFlag, IconMine } from './icons';
+import { IconEye, IconFlag } from './icons';
 
 export interface GameProps {
   room: PublicRoom;
@@ -130,7 +130,6 @@ export function Game({
           ? Math.max(0, serverNow - round.startedAt)
           : 0;
   const resumeIn = resuming && room.resumeAt ? Math.max(0, Math.ceil((room.resumeAt - serverNow) / 1000)) : 0;
-  const firstClick = room.status === 'playing' && revealed.size === 0;
 
   return (
     <section className={`game ${isWide ? 'game-big' : ''}`} aria-label="Game">
@@ -168,12 +167,6 @@ export function Game({
         style={{ '--board-size': boardSize ? `${boardSize}px` : undefined } as CSSProperties}
       >
         <div className="board-holder">
-          {firstClick && (
-            <div className="first-click-hint">
-              <IconMine size={16} /> First click is safe.
-            </div>
-          )}
-
           <Board
             key={round.id}
             width={round.width}

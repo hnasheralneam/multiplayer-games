@@ -181,7 +181,7 @@ export function MahjongGame({
           </p>
           <div className="mahjong-side-stats">
             <div>
-              <span>Tiles left</span>
+              <span>Left</span>
               <strong>{left}</strong>
             </div>
             <div>
