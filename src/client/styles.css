@@ -5149,6 +5149,175 @@ body.modal-open {
 
 
 
+.reaction-picker {
+  position: relative;
+  display: inline-flex;
+}
+
+.reaction-tray {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 67;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.reaction-tray button {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.reaction-tray button:hover {
+  background: var(--surface-2);
+}
+
+.reaction-tray button:active {
+  transform: scale(0.88);
+}
+
+.reaction-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.reaction-float {
+  position: absolute;
+  bottom: 12%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%);
+}
+
+.reaction-emoji {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.reaction-name {
+  padding: 2px 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* Without motion, reactions simply appear in place until they are removed. */
+@media (prefers-reduced-motion: no-preference) {
+  .reaction-float {
+    animation: reaction-rise 2.6s ease-out forwards;
+  }
+}
+
+@keyframes reaction-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 24px) scale(0.5);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.12);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -42vh) scale(1);
+  }
+}
+
+.scoreboard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scoreboard li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13.5px;
+}
+
+.scoreboard-place {
+  width: 1.4em;
+  font-family: var(--mono);
+  color: var(--text-faint);
+  text-align: right;
+}
+
+.scoreboard-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scoreboard-name em {
+  margin-left: 6px;
+  font-size: 0.85em;
+  font-style: normal;
+  color: var(--accent);
+}
+
+.scoreboard-gained {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-family: var(--mono);
+  font-size: 0.88em;
+  font-weight: 700;
+}
+
+.scoreboard strong {
+  min-width: 2ch;
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.results-score {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.lobby-player-points {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 @media (max-width: 960px) {
   .hero {
     grid-template-columns: 1fr;
@@ -5192,7 +5361,18 @@ body.modal-open {
   }
 }
 
+@media (min-width: 721px) {
+  .room-menu .menu-theme {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
+  /* The room menu has the theme here, to leave the bar for the game. */
+  .room-bar-actions .theme-toggle {
+    display: none;
+  }
+
   .room-bar {
     display: flex;
     gap: 8px;

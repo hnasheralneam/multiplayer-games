@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { ClientMessage, ServerMessage } from '../../shared/types';
 import { clearCursors } from './cursors';
+import { clearReactions } from './reactions';
 import { createMessageHandler } from './roomMessages';
 import {
   initialRoomState,
@@ -251,6 +252,7 @@ export function useRoomSocket(code: string) {
         socket.close();
       }
       clearCursors();
+      clearReactions();
     };
   }, []);
 

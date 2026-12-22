@@ -1,6 +1,6 @@
 # Games, together
 
-A real-time game table for people sitting in the same room. Create one four-character room, pick **Minesweeper**, **Sudoku**, **Klondike**, **FreeCell**, **Mahjongg**, **Word Search**, or **Memory** together in the lobby, and come back to the lobby after every game. Two to eight players, no accounts, and no chat. **Play alone** opens the same table inside your browser tab.
+A real-time game table for people sitting in the same room. Create one four-character room, pick **Minesweeper**, **Sudoku**, **Klondike**, **FreeCell**, **Mahjongg**, **Word Search**, or **Memory** together in the lobby, and come back to the lobby after every game. Two to eight players, no accounts, and no chat, just emoji reactions. **Play alone** opens the same table inside your browser tab.
 
 The link is the product: create a room, show the QR or say the code, and everyone is on the same board in seconds. The same room and link survive rematches.
 
@@ -29,6 +29,12 @@ The link is the product: create a room, show the QR or say the code, and everyon
 - **Word Search**: versus. Race to claim hidden words on one shared grid, with a visible word list or only the category and word lengths.
 - **Memory**: versus, with no turns. Flip two cards at a time; a match scores, and streaks score more.
 
+## Keeping score
+
+A room keeps a running score between games. Versus games pay 3, 2, and 1 points by place. Co-op wins pay 2 to everyone who helped, plus 1 to the top contributor (except in solitaire). Rounds with one person at the table don't count. Scores last as long as the room, and come back if you leave and rejoin on the same device.
+
+Anyone seated can send emoji reactions. Sound effects are off by default; turn them on from the room menu.
+
 ## How a room works
 
 1. `POST /api/rooms` creates a room: a four-character code (no vowels, no `0/O/1/I/L`) plus a host token. `/r/CODE` is the lobby, the game, the results, and the next game; copying the address bar always copies a working invite.
@@ -36,7 +42,7 @@ The link is the product: create a room, show the QR or say the code, and everyon
 3. The host picks the game and starts it. The server runs the countdown and broadcasts the board; moves are server-validated and travel as small deltas, not whole boards.
 4. Results appear at the end, then the table returns to the lobby automatically and the host picks the next game.
 
-The game engine (`src/shared/engine/`) is transport-agnostic: the same code runs inside the server for multiplayer rooms and inside the browser for **Play alone** rooms (instant start, no socket, and it works when the server is unreachable). Rooms are in memory, so a server restart closes live rooms. There are no accounts, no chat, and no sound: the link and the table are the social layer.
+The game engine (`src/shared/engine/`) is transport-agnostic: the same code runs inside the server for multiplayer rooms and inside the browser for **Play alone** rooms (instant start, no socket, and it works when the server is unreachable). Rooms are in memory, so a server restart closes live rooms. There are no accounts and no chat: the link and the table are the social layer.
 
 ## Run it
 

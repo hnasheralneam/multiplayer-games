@@ -235,6 +235,15 @@ export function IconMuted(props: IconProps) {
   );
 }
 
+export function IconSmile(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="8.8" />
+      <path d="M8.2 14.2c.9 1.5 2.2 2.2 3.8 2.2s2.9-.7 3.8-2.2M9 9.4v.4M15 9.4v.4" />
+    </svg>
+  );
+}
+
 export function IconRefresh(props: IconProps) {
   return (
     <svg {...base(props)}>

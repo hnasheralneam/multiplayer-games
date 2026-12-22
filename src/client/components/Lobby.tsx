@@ -36,6 +36,7 @@ import {
 } from '../../shared/wordsearch';
 import { InvitePanel } from './InvitePanel';
 import { Avatar } from './ui';
+import { hasScores } from './Party';
 import { GameIcon } from './GameIcon';
 import { IconCopy, IconCrown, IconGear, IconPencil } from './icons';
 
@@ -65,6 +66,7 @@ export function Lobby({
   const [mobileTab, setMobileTab] = useState<MobileTab>('game');
 
   const isHost = room.hostId === you.id;
+  const scored = !solo && hasScores(room.players);
   const host = room.players.find((player) => player.isHost);
   const roomName = solo
     ? 'Solo table'
@@ -239,6 +241,11 @@ export function Lobby({
                 connected={player.connected}
               />
               <span className="lobby-player-name">{player.name}</span>
+              {scored && (
+                <span className="lobby-player-points" title="Running score">
+                  {player.points} {player.points === 1 ? 'pt' : 'pts'}
+                </span>
+              )}
               {self && <em className="lobby-player-you">you</em>}
               {player.isHost && (
                 <span className="player-chip-host" title="Host">

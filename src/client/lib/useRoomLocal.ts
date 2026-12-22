@@ -5,6 +5,7 @@ import { newId } from '../../shared/engine/crypto';
 import { Room, defaultSettings } from '../../shared/engine/room';
 import { clearCursors } from './cursors';
 import { createSoloTelemetry } from './soloTelemetry';
+import { clearReactions } from './reactions';
 import { createMessageHandler } from './roomMessages';
 import {
   initialRoomState,
@@ -125,6 +126,7 @@ export function useRoomLocal(code: string, solo: SoloRoom | null) {
       clientRef.current = null;
       if (room) room.destroy('');
       clearCursors();
+      clearReactions();
     };
   }, []);
 

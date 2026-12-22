@@ -41,6 +41,7 @@ import {
   type PublicSolitaire,
   type PublicSudoku,
   type PublicSudokuEntry,
+  type Reaction,
   type RoomSettings,
   type RoomStatus,
   type RoundResult,
@@ -64,6 +65,7 @@ import {
   safeCellsRevealed,
   totalSafeCells
 } from './board';
+import { roundPoints } from './party';
 import { generateSudoku, isSudokuSolved } from './sudoku';
 import {
   autoMove,
@@ -120,6 +122,8 @@ const CURSOR_COOLDOWN_MS = 25;
 const SELECT_COOLDOWN_MS = 35;
 
 const META_COOLDOWN_MS = 250;
+const REACTION_COOLDOWN_MS = 200;
+const MAX_REMEMBERED_SCORES = 64;
 const ROOM_TTL_MS = 24 * 60 * 60_000;
 const RESULTS_RETURN_MS = 12_000;
 const SUDOKU_ACTION_COOLDOWN_MS = 35;
@@ -159,6 +163,10 @@ interface Player {
 
   lastProfileAt: number;
   lastSettingsAt: number;
+  lastReactionAt: number;
+
+  points: number;
+  gained: number;
 }
 
 interface RoundStats {
@@ -375,6 +383,9 @@ export class Room {
   pausedAt?: number;
   lastActivity: number;
 
+  /** Scores of people whose seat is gone, by token, so coming back restores them. */
+  private readonly formerPoints = new Map<string, number>();
+
   private pendingHostHash: string | null;
   private hostTimer?: ReturnType<typeof setTimeout>;
   private countdownTimer?: ReturnType<typeof setTimeout>;
@@ -446,7 +457,9 @@ export class Room {
       color: player.color,
       isHost: player.id === this.hostId,
       connected: player.connected,
-      joinedAt: player.joinedAt
+      joinedAt: player.joinedAt,
+      points: player.points,
+      gained: player.gained
     }));
 
     let round: PublicRound | undefined;
@@ -746,7 +759,10 @@ export class Room {
       lastCursorAt: 0,
       lastSelectAt: 0,
       lastProfileAt: 0,
-      lastSettingsAt: 0
+      lastSettingsAt: 0,
+      lastReactionAt: 0,
+      points: this.reclaimPoints(tokenHash),
+      gained: 0
     };
 
     this.players.set(player.id, player);
@@ -875,6 +891,9 @@ export class Room {
       case 'memory':
         this.handleMemoryFlip(client, message);
         break;
+      case 'react':
+        this.handleReact(client, message.emoji);
+        break;
       case 'lobby':
         this.handleReturnLobby(client);
         break;
@@ -883,6 +902,43 @@ export class Room {
         break;
       default:
         break;
+    }
+  }
+
+  private handleReact(client: Client, emoji: Reaction): void {
+    const player = this.playerFor(client);
+    if (!player) return;
+    const now = Date.now();
+    if (now - player.lastReactionAt < REACTION_COOLDOWN_MS) return;
+    player.lastReactionAt = now;
+    this.broadcast({ t: 'reaction', by: player.id, emoji });
+  }
+
+  private rememberPoints(player: Player): void {
+    if (player.points === 0) return;
+    this.formerPoints.set(player.tokenHash, player.points);
+    if (this.formerPoints.size > MAX_REMEMBERED_SCORES) {
+      const oldest = this.formerPoints.keys().next();
+      if (!oldest.done) this.formerPoints.delete(oldest.value);
+    }
+  }
+
+  private reclaimPoints(tokenHash: string | null): number {
+    if (!tokenHash) return 0;
+    const points = this.formerPoints.get(tokenHash) ?? 0;
+    this.formerPoints.delete(tokenHash);
+    return points;
+  }
+
+  private awardPoints(): void {
+    // A score only means something against someone else.
+    const earned =
+      this.lastResult && this.players.size > 1
+        ? roundPoints(this.lastResult)
+        : new Map<string, number>();
+    for (const player of this.players.values()) {
+      player.gained = earned.get(player.id) ?? 0;
+      player.points += player.gained;
     }
   }
 
@@ -1029,6 +1085,7 @@ export class Room {
   }
 
   private beginRound(): void {
+    for (const player of this.players.values()) player.gained = 0;
     this.countdownTimer = undefined;
     if (this.status !== 'countdown') return;
     if (this.connectedPlayers() === 0) {
@@ -1448,8 +1505,7 @@ export class Room {
         .map(([i, by]) => ({ i, by })),
       stats
     };
-    this.traceRoundEnd(round.id, round.startedAt);
-    this.scheduleResultsReturn();
+    this.finishRound(round);
     this.touch();
     this.broadcastRoom(undefined, true);
   }
@@ -1551,8 +1607,7 @@ export class Room {
       solution: sudoku.solution,
       stats
     };
-    this.traceRoundEnd(sudoku.id, sudoku.startedAt);
-    this.scheduleResultsReturn();
+    this.finishRound(sudoku);
     this.touch();
     this.broadcastRoom(undefined, true);
   }
@@ -1670,8 +1725,7 @@ export class Room {
       passes: solitaire.state.passes,
       stats
     } satisfies SolitaireResult;
-    this.traceRoundEnd(solitaire.id, solitaire.startedAt);
-    this.scheduleResultsReturn();
+    this.finishRound(solitaire);
     this.touch();
     this.broadcastRoom(undefined, true);
   }
@@ -1782,8 +1836,7 @@ export class Room {
       shuffles: mahjong.state.shuffles,
       stats
     } satisfies MahjongResult;
-    this.traceRoundEnd(mahjong.id, mahjong.startedAt);
-    this.scheduleResultsReturn();
+    this.finishRound(mahjong);
     this.touch();
     this.broadcastRoom(undefined, true);
   }
@@ -1896,8 +1949,7 @@ export class Room {
       totalWords: wordsearch.state.words.length,
       stats
     } satisfies WordSearchResult;
-    this.traceRoundEnd(wordsearch.id, wordsearch.startedAt);
-    this.scheduleResultsReturn();
+    this.finishRound(wordsearch);
     this.touch();
     this.broadcastRoom(undefined, true);
   }
@@ -1964,10 +2016,15 @@ export class Room {
       revealMs: memory.state.revealMs,
       stats
     } satisfies MemoryResult;
-    this.traceRoundEnd(memory.id, memory.startedAt);
-    this.scheduleResultsReturn();
+    this.finishRound(memory);
     this.touch();
     this.broadcastRoom(undefined, true);
+  }
+
+  private finishRound(ended: { id: string; startedAt: number }): void {
+    this.awardPoints();
+    this.traceRoundEnd(ended.id, ended.startedAt);
+    this.scheduleResultsReturn();
   }
 
   private traceRoundEnd(roundId: string, startedAt: number): void {
@@ -2163,6 +2220,7 @@ export class Room {
   private removePlayer(player: Player, explicit: boolean): void {
     const wasHost = player.id === this.hostId;
     this.players.delete(player.id);
+    this.rememberPoints(player);
     this.markLeft(player, explicit ? 'left' : 'timed_out');
     this.mahjong?.selections.delete(player.id);
     if (wasHost) {
@@ -2312,6 +2370,7 @@ export class Room {
       if (!player.connected && player.removeAt && player.removeAt <= now) {
         const wasHost = player.id === this.hostId;
         this.players.delete(player.id);
+        this.rememberPoints(player);
         this.markLeft(player, 'timed_out', now);
         removed = true;
         if (wasHost) {

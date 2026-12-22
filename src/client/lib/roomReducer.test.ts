@@ -238,7 +238,9 @@ describe('roomReducer you stability', () => {
     color: '#ff7a59',
     isHost: true,
     connected: true,
-    joinedAt: 0
+    joinedAt: 0,
+    points: 0,
+    gained: 0
   };
 
   it('keeps you identity stable across unchanged room messages', () => {

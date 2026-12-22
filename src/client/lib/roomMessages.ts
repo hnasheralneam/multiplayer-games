@@ -1,5 +1,7 @@
 import type { ErrorCode, ServerMessage } from '../../shared/types';
 import { removeCursor, retainCursors, setCursor, syncCursorPlayers } from './cursors';
+import { pushReaction } from './reactions';
+import { createSoundTrack } from './sound';
 import type { RoomAction } from './roomReducer';
 
 export interface MessageContext {
@@ -17,8 +19,10 @@ export interface MessageContext {
 export function createMessageHandler(ctx: MessageContext): (message: ServerMessage) => void {
   let recentSeq = 0;
   let staleSeq = 0;
+  const soundTrack = createSoundTrack(ctx.schedule);
 
   return function handleMessage(message: ServerMessage): void {
+    soundTrack(message);
     switch (message.t) {
       case 'welcome': {
         if (message.token) ctx.saveToken(message.token);
@@ -134,6 +138,9 @@ export function createMessageHandler(ctx: MessageContext): (message: ServerMessa
         break;
       case 'memoryState':
         ctx.dispatch({ type: 'memoryState', memory: message.memory });
+        break;
+      case 'reaction':
+        pushReaction(message.by, message.emoji);
         break;
       case 'closed':
         ctx.dispatch({ type: 'fatal', code: 'closed', message: message.message });

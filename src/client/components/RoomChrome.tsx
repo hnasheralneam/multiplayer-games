@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react';
-import type { PublicPlayer, RoomStatus } from '../../shared/types';
+import type { PublicPlayer, Reaction, RoomStatus } from '../../shared/types';
+import { toggleTheme, useTheme } from '../lib/theme';
+import { toggleSound, useSound } from '../lib/sound';
+import { ReactionPicker } from './Party';
 import { Avatar, Logo, ThemeToggle } from './ui';
 import { IconCopy, IconGear, IconUsers, IconX } from './icons';
 
@@ -17,6 +20,7 @@ export function RoomChrome({
   onLeave,
   onCloseRoom,
   onReturnLobby,
+  onReact,
   solo,
   players,
   centerSlotRef,
@@ -35,12 +39,16 @@ export function RoomChrome({
   onLeave: () => void;
   onCloseRoom: () => void;
   onReturnLobby: () => void;
+  /** Left out for people who cannot react: spectators and solo tables. */
+  onReact?: (emoji: Reaction) => void;
   solo?: boolean;
   players?: PublicPlayer[];
   centerSlotRef?: (el: HTMLDivElement | null) => void;
   sideSlotRef?: (el: HTMLDivElement | null) => void;
 }) {
 
+  const sound = useSound();
+  const theme = useTheme();
   const onCloseMenuRef = useRef(onCloseMenu);
   onCloseMenuRef.current = onCloseMenu;
   useEffect(() => {
@@ -99,6 +107,7 @@ export function RoomChrome({
         </div>
 
         <div className="room-bar-actions">
+          {onReact && <ReactionPicker onReact={onReact} />}
           <ThemeToggle />
           <button
             className={`icon-button ${menuOpen ? 'icon-button-on' : ''}`}
@@ -125,7 +134,13 @@ export function RoomChrome({
                 {status === 'countdown' ? 'Cancel the countdown' : 'Back to the lobby'}
               </button>
             )}
-            {(!solo || (isHost && status !== 'lobby')) && <div className="menu-separator" />}
+            <button type="button" role="menuitemcheckbox" aria-checked={sound} onClick={toggleSound}>
+              Sound: {sound ? 'on' : 'off'}
+            </button>
+            <button type="button" role="menuitem" className="menu-theme" onClick={toggleTheme}>
+              Theme: {theme}
+            </button>
+            <div className="menu-separator" />
             <button type="button" role="menuitem" onClick={onLeave}>
               Leave room
             </button>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GAME_META,
   type PublicRoom,
+  type Reaction,
   type RoomSettings,
   type SolitaireSlot,
   type You
@@ -30,6 +31,7 @@ import { Lobby } from '../components/Lobby';
 import { MahjongGame } from '../components/MahjongGame';
 import { MemoryGame } from '../components/MemoryGame';
 import { WordSearchGame } from '../components/WordSearchGame';
+import { ReactionLayer } from '../components/Party';
 import { ProfileModal } from '../components/ProfileModal';
 import { Results } from '../components/Results';
 import { SolitaireGame } from '../components/SolitaireGame';
@@ -223,6 +225,7 @@ export function RoomPage({ code }: { code: string }) {
     (i: number | null) => send({ t: 'mahjong', action: 'select', i }),
     [send]
   );
+  const sendReact = useCallback((emoji: Reaction) => send({ t: 'react', emoji }), [send]);
   const sendStart = useCallback(() => send({ t: 'start' }), [send]);
   const sendLobby = useCallback(() => send({ t: 'lobby' }), [send]);
   const returnToLobby = useCallback(() => {
@@ -625,6 +628,7 @@ export function RoomPage({ code }: { code: string }) {
           onLeave={leave}
           onCloseRoom={openCloseDialog}
           onReturnLobby={returnToLobby}
+          onReact={solo || spectator ? undefined : sendReact}
           solo={Boolean(solo)}
           players={room.players}
           centerSlotRef={setHudCenterSlot}
@@ -726,6 +730,7 @@ export function RoomPage({ code }: { code: string }) {
           </div>
         </Modal>
 
+        <ReactionLayer players={room.players} />
         <Toast message={localToast ?? state.toast?.message ?? null} />
       </div>
     );

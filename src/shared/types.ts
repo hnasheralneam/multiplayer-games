@@ -250,6 +250,9 @@ export interface RoomSettings {
   memoryRevealMs: number;
 }
 
+export const REACTIONS = ['😂', '🔥', '👏', '😱', '💀', '🎉'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
 export type RoomStatus = 'lobby' | 'countdown' | 'playing' | 'results';
 
 export interface PublicPlayer {
@@ -260,6 +263,10 @@ export interface PublicPlayer {
   isHost: boolean;
   connected: boolean;
   joinedAt: number;
+  /** Running score across every round in this room. */
+  points: number;
+  /** What the last finished round added to it. */
+  gained: number;
 }
 
 export interface PublicCell {
@@ -619,6 +626,11 @@ export interface MemoryFlipMessage {
   index: number;
 }
 
+export interface ReactMessage {
+  t: 'react';
+  emoji: Reaction;
+}
+
 export interface ReturnLobbyMessage {
   t: 'lobby';
 }
@@ -640,6 +652,7 @@ export type ClientMessage =
   | MahjongMessage
   | WordSearchClaimMessage
   | MemoryFlipMessage
+  | ReactMessage
   | ReturnLobbyMessage;
 
 export interface WelcomeMessage {
@@ -770,6 +783,12 @@ export interface MemoryStateMessage {
   memory: MemoryPublicState;
 }
 
+export interface ReactionMessage {
+  t: 'reaction';
+  by: string;
+  emoji: Reaction;
+}
+
 export interface ClosedMessage {
   t: 'closed';
   message: string;
@@ -792,6 +811,7 @@ export type ServerMessage =
   | WordSearchClaimOutMessage
   | WordSearchLockoutMessage
   | MemoryStateMessage
+  | ReactionMessage
   | ErrorMessage
   | ClosedMessage;
 

@@ -22,6 +22,7 @@ import { Board } from './Board';
 import { SolitaireBoard } from './SolitaireBoard';
 import { SudokuBoard, type SudokuEntryView } from './SudokuBoard';
 import { Avatar, Confetti, Modal, useNow } from './ui';
+import { Scoreboard, hasScores } from './Party';
 import { GameIcon } from './GameIcon';
 import {
   IconCheck,
@@ -455,6 +456,13 @@ function ResultsCard({
             )}
           </div>
         ) : null}
+
+        {!solo && hasScores(room.players) && (
+          <div className="results-score">
+            <span className="eyebrow">Running score</span>
+            <Scoreboard players={room.players} meId={you.id} />
+          </div>
+        )}
 
         <LobbyReturn
           room={room}

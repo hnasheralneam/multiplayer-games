@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ClientMessage, SoloReport } from '../shared/types';
+import { REACTIONS, type ClientMessage, type SoloReport } from '../shared/types';
 import type { CreateInput } from './registry';
 
 const gameEnum = z.enum([
@@ -80,6 +80,7 @@ const schema = z.discriminatedUnion('t', [
     t: z.literal('memory'),
     index: z.number().int().min(0).max(120)
   }),
+  z.object({ t: z.literal('react'), emoji: z.enum(REACTIONS) }),
   z.object({ t: z.literal('lobby') }),
   z.object({
     t: z.literal('cursor'),
