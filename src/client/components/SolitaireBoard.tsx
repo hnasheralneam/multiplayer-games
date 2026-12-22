@@ -194,8 +194,10 @@ function prefersReducedMotion(): boolean {
 }
 
 function flyCard(el: HTMLElement, from: DOMRect, to: DOMRect, lift: boolean) {
-  const dx = from.left - to.left;
-  const dy = from.top - to.top;
+  // On-screen pixels to layout pixels: they differ when the board is scaled, as in TV mode.
+  const scale = el.offsetWidth > 0 ? to.width / el.offsetWidth : 1;
+  const dx = (from.left - to.left) / scale;
+  const dy = (from.top - to.top) / scale;
   if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
   activeFlights.get(el)?.cancel();
   if (prefersReducedMotion()) {

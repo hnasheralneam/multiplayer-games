@@ -21,6 +21,7 @@ export function RoomChrome({
   onCloseRoom,
   onReturnLobby,
   onReact,
+  onOpenTv,
   solo,
   players,
   centerSlotRef,
@@ -41,6 +42,7 @@ export function RoomChrome({
   onReturnLobby: () => void;
   /** Left out for people who cannot react: spectators and solo tables. */
   onReact?: (emoji: Reaction) => void;
+  onOpenTv?: () => void;
   solo?: boolean;
   players?: PublicPlayer[];
   centerSlotRef?: (el: HTMLDivElement | null) => void;
@@ -127,6 +129,11 @@ export function RoomChrome({
             {!solo && (
               <button type="button" role="menuitem" onClick={onInvite}>
                 Invite players
+              </button>
+            )}
+            {onOpenTv && (
+              <button type="button" role="menuitem" onClick={onOpenTv}>
+                Open TV screen
               </button>
             )}
             {isHost && status !== 'lobby' && (

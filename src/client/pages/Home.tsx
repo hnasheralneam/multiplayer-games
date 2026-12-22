@@ -158,6 +158,9 @@ export function Home() {
               </div>
               {codeError && <p className="field-error">{codeError}</p>}
             </form>
+            <p className="home-tv">
+              Everyone in one room? <Link to="/tv">Put the board on a TV</Link>
+            </p>
 
             {error && (
               <div className="inline-error" role="alert">

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PublicRoom } from '../../shared/types';
 import { GAME_META } from '../../shared/types';
-import { fetchConfig } from '../lib/api';
 import { copyText } from '../lib/copy';
+import { isLocalHost, useJoinOrigin } from '../lib/joinOrigin';
 import {
   IconCheck,
   IconCopy,
@@ -14,11 +14,9 @@ import {
 } from './icons';
 import { QRCodeImage, useFocusTrap } from './ui';
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
-
 function isPrivateHost(host: string): boolean {
   return (
-    LOCAL_HOSTS.has(host) ||
+    isLocalHost(host) ||
     /^10\./.test(host) ||
     /^192\.168\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
@@ -27,7 +25,6 @@ function isPrivateHost(host: string): boolean {
 }
 
 export function InvitePanel({ room }: { room: PublicRoom }) {
-  const [lanHost, setLanHost] = useState<string | null>(null);
   const [copied, setCopied] = useState<'link' | 'code' | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
   const [showJoinScreen, setShowJoinScreen] = useState(false);
@@ -41,27 +38,10 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
     []
   );
 
-  const localHost = LOCAL_HOSTS.has(window.location.hostname);
-
-  useEffect(() => {
-    if (!localHost) return;
-    let cancelled = false;
-    fetchConfig().then((config) => {
-      if (!cancelled) setLanHost(config.lanHost);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [localHost]);
-
   const joinScreenRef = useRef<HTMLDivElement>(null);
   useFocusTrap(showJoinScreen, joinScreenRef, () => setShowJoinScreen(false));
 
-  const port = window.location.port ? `:${window.location.port}` : '';
-  const origin =
-    localHost && lanHost
-      ? `${window.location.protocol}//${lanHost}${port}`
-      : window.location.origin;
+  const origin = useJoinOrigin();
   const url = `${origin}/r/${room.code}`;
   const host = room.players.find((player) => player.isHost);
   const roomName = host ? `${host.name}'s room` : `Room ${room.code}`;
@@ -186,6 +166,11 @@ export function InvitePanel({ room }: { room: PublicRoom }) {
               </button>
             )}
           </div>
+
+          <p className="invite-note">
+            Got a TV or a spare screen? Open <strong>{origin.replace(/^https?:\/\//, '')}/tv</strong>{' '}
+            on it and enter the code.
+          </p>
 
           {full && (
             <p className="invite-note">Every seat is taken. The link revives if one opens.</p>

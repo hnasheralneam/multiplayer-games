@@ -251,7 +251,7 @@ export function SudokuGame({
             entries={entries}
             notes={notes}
             players={players}
-            selected={selected}
+            selected={you.role === 'player' ? selected : null}
             onSelect={canPlay ? choose : undefined}
             recent={sudokuRecent?.i ?? null}
           />

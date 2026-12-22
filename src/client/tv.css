@@ -1,0 +1,259 @@
+/* TV mode. Sizes are for a 1280px wide canvas, which TvPage scales to the screen. */
+.tv {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.tv-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+}
+
+.tv-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 24px;
+}
+
+.tv-hud {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  zoom: 1.25;
+}
+
+.tv-hud:first-of-type {
+  flex: 1;
+  justify-content: center;
+}
+
+.tv-play {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 24px;
+  min-height: 0;
+  padding: 4px 24px 24px;
+}
+
+.tv-fit {
+  position: relative;
+  min-height: 0;
+  /* The TV only watches. */
+  pointer-events: none;
+}
+
+.tv-fit-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.tv-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.tv-side .scoreboard li {
+  font-size: 15px;
+}
+
+.tv-side-join {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+.tv-side-join strong {
+  font-family: var(--mono);
+  font-size: 30px;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
+
+.tv-side .scoreboard {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tv-side-join {
+  flex-shrink: 0;
+}
+
+/* Keep reactions off the QR codes, or they stop scanning. */
+.tv-play ~ .reaction-layer {
+  right: 284px;
+}
+
+.tv-lobby ~ .reaction-layer {
+  left: 540px;
+}
+
+.tv-fit .countdown-number {
+  font-size: 150px;
+}
+
+.tv .qr-image {
+  border-radius: var(--radius-md);
+}
+
+.tv-lobby {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  align-items: center;
+  gap: 72px;
+  min-height: 0;
+  padding: 0 96px 40px;
+}
+
+.tv-join {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.tv-join h1 {
+  font-size: 40px;
+}
+
+.tv-join p {
+  font-size: 17px;
+  color: var(--text-muted);
+}
+
+.tv-join p strong {
+  color: var(--text);
+}
+
+.tv-code {
+  font-family: var(--mono);
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  /* Balances the space after the last letter. */
+  text-indent: 0.14em;
+}
+
+.tv-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.tv-game {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.tv-game svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.tv-game h2 {
+  font-size: 34px;
+}
+
+.tv-game p,
+.tv-hint {
+  font-size: 18px;
+  color: var(--text-muted);
+}
+
+.tv-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv-players li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.tv-waiting .scoreboard li {
+  padding: 6px 0;
+  font-size: 21px;
+}
+
+/* Boards normally size themselves to the window. Here they fill the width they are given. */
+.tv-fit .board-stage {
+  --board-size: 100% !important;
+}
+
+.tv-fit .board-holder,
+.tv-fit .sudoku-stage,
+.tv-fit .countdown-stage,
+.tv-fit .mahjong-board,
+.tv-fit .mem-board {
+  width: 100% !important;
+}
+
+.tv-fit .solitaire-stage {
+  --card-size: 100px !important;
+}
+
+.tv-fit .ws-grid {
+  max-width: none;
+}
+
+.tv-fit .sudoku-layout,
+.tv-fit .solitaire-layout,
+.tv-fit .mahjong-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Controls and help that only make sense to someone playing. */
+.tv-fit .game-controls,
+.tv-fit .sudoku-side,
+.tv-fit .solitaire-side,
+.tv-fit .mahjong-side,
+.tv-fit .mahjong-stuck button,
+.tv-fit .mem-hint,
+.tv-fit .ws-selection-preview,
+.tv-fit .ws-sidebar-note,
+.tv-fit .results-actions,
+.tv-fit .results-score,
+.tv-hud .hud-undo,
+.tv-hud .watching-pill {
+  display: none;
+}
+
+.home-tv {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.home-tv a {
+  color: var(--accent);
+  font-weight: 650;
+}

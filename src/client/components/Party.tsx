@@ -81,7 +81,7 @@ export function Scoreboard({ players, meId }: { players: PublicPlayer[]; meId?: 
       {ranked.map((player) => (
         <li key={player.id}>
           <span className="scoreboard-place">
-            {1 + ranked.filter((other) => other.points > player.points).length}
+            {player.points > 0 && 1 + ranked.filter((other) => other.points > player.points).length}
           </span>
           <Avatar avatar={player.avatar} color={player.color} size={26} />
           <span className="scoreboard-name">

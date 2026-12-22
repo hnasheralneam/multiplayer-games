@@ -191,7 +191,8 @@ export function useRoomSocket(code: string) {
       attemptRef.current = 0;
       intentRef.current = {
         ...intent,
-        token: intent.token ?? loadToken(code) ?? undefined
+        // A saved token would take over this browser's own seat instead of watching.
+        token: intent.spectate ? undefined : (intent.token ?? loadToken(code) ?? undefined)
       };
       dispatch({ type: 'clearFatal' });
       doConnect(0);

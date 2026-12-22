@@ -29,6 +29,10 @@ The link is the product: create a room, show the QR or say the code, and everyon
 - **Word Search**: versus. Race to claim hidden words on one shared grid, with a visible word list or only the category and word lengths.
 - **Memory**: versus, with no turns. Flip two cards at a time; a match scores, and streaks score more.
 
+## TV mode
+
+Open `/tv` on a TV, projector, or spare laptop. Create a room there, or enter the code of one that's already open (the room menu's **Open TV screen** does the same). The TV shows a QR code to join, the board, everyone's cursors, reactions, and the running score, and phones do the playing. It only watches, so it never takes a seat. When a room is created on the TV, the first person to join is the host.
+
 ## Keeping score
 
 A room keeps a running score between games. Versus games pay 3, 2, and 1 points by place. Co-op wins pay 2 to everyone who helped, plus 1 to the top contributor (except in solitaire). Rounds with one person at the table don't count. Scores last as long as the room, and come back if you leave and rejoin on the same device.

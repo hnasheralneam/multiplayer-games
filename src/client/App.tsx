@@ -3,6 +3,7 @@ import { normalizeCode } from '../shared/types';
 import { usePath, Link } from './lib/router';
 import { Home } from './pages/Home';
 import { JoinPage } from './pages/JoinPage';
+import { TvPage, TvStart } from './pages/TvPage';
 import { RoomPage } from './pages/RoomPage';
 import { StateScreen } from './components/StateScreen';
 import { IconArrow } from './components/icons';
@@ -57,10 +58,16 @@ export function App() {
   if (path === '/') return <Home />;
   if (path === '/join') return <JoinPage />;
 
-  if (parts[0] === 'r' && parts.length === 2) {
+  if (path === '/tv') return <TvStart />;
+
+  if ((parts[0] === 'r' || parts[0] === 'tv') && parts.length === 2) {
     const code = normalizeCode(parts[1]);
     if (!code) return <InvalidCode code={parts[1]} />;
-    return <RoomPage key={code} code={code} />;
+    return parts[0] === 'tv' ? (
+      <TvPage key={code} code={code} />
+    ) : (
+      <RoomPage key={code} code={code} />
+    );
   }
 
   return <NotFound />;
