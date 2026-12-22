@@ -102,6 +102,11 @@ export const GAME_META: Record<
   }
 };
 
+/** Everything a "Play alone" round tells the server. Deliberately has no identifiers. */
+export type SoloReport =
+  | { kind: 'started'; game: GameKind }
+  | { kind: 'ended'; game: GameKind; result: 'won' | 'lost' | 'abandoned'; durationMs: number };
+
 export const GAME_ORDER: GameKind[] = [...GAME_KINDS];
 
 export function isGameKind(value: string): value is GameKind {

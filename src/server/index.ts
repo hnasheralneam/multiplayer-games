@@ -9,7 +9,7 @@ import type { WebSocket } from 'ws';
 import { normalizeCode, type ServerMessage } from '../shared/types';
 import { defaultDescription, defaultTitle, injectMeta } from './meta';
 import { RoomRegistry, type CreateInput } from './registry';
-import { parseClientMessage, parseCreateInput } from './protocol';
+import { parseClientMessage, parseCreateInput, parseSoloReport } from './protocol';
 import { openTelemetry, telemetryFile } from './telemetry';
 import type { Client } from './client';
 
@@ -24,6 +24,7 @@ const telemetry = openTelemetry();
 const registry = new RoomRegistry(telemetry);
 const sockets = new Set<WebSocket>();
 const joinAttempts = new Map<string, number[]>();
+const soloReports = new Map<string, number[]>();
 
 const MIME: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
@@ -184,15 +185,15 @@ function lanAddress(): string | null {
   return fallback;
 }
 
-function allowJoin(ip: string): boolean {
+function allowPerMinute(attempts: Map<string, number[]>, ip: string, limit: number): boolean {
   const now = Date.now();
-  const recent = (joinAttempts.get(ip) ?? []).filter((time) => now - time < 60_000);
-  if (recent.length >= 120) {
-    joinAttempts.set(ip, recent);
+  const recent = (attempts.get(ip) ?? []).filter((time) => now - time < 60_000);
+  if (recent.length >= limit) {
+    attempts.set(ip, recent);
     return false;
   }
   recent.push(now);
-  joinAttempts.set(ip, recent);
+  attempts.set(ip, recent);
   return true;
 }
 
@@ -276,6 +277,15 @@ app.post<{ Body: CreateInput }>('/api/rooms', async (request, reply) => {
     });
   }
   return reply.code(201).send({ code: result.code, token: result.token });
+});
+
+app.post('/api/solo', async (request, reply) => {
+  const report = parseSoloReport(request.body);
+  if (!report) return reply.code(400).send({ error: 'invalid', message: 'Invalid report.' });
+  // Generous, because a whole campus or household can share one address.
+  if (!allowPerMinute(soloReports, request.ip, 300)) return reply.code(429).send();
+  telemetry?.emit({ t: 'solo', at: Date.now(), report });
+  return reply.code(204).send();
 });
 
 app.get('/assets/*', async (request, reply) => {
@@ -362,7 +372,7 @@ app.get('/ws', { websocket: true }, (socket, request) => {
     try {
       if (message.t === 'join') {
         armJoinTimeout();
-        if (!client.roomCode && !allowJoin(client.ip)) {
+        if (!client.roomCode && !allowPerMinute(joinAttempts, client.ip, 120)) {
           client.send({
             t: 'error',
             code: 'rate_limited',
@@ -439,10 +449,12 @@ const sweeper = setInterval(() => {
   registry.sweep();
 
   const now = Date.now();
-  for (const [ip, times] of joinAttempts) {
-    const recent = times.filter((time) => now - time < 60_000);
-    if (recent.length === 0) joinAttempts.delete(ip);
-    else if (recent.length !== times.length) joinAttempts.set(ip, recent);
+  for (const attempts of [joinAttempts, soloReports]) {
+    for (const [ip, times] of attempts) {
+      const recent = times.filter((time) => now - time < 60_000);
+      if (recent.length === 0) attempts.delete(ip);
+      else if (recent.length !== times.length) attempts.set(ip, recent);
+    }
   }
 }, 30_000);
 

@@ -59,7 +59,7 @@ Open <http://localhost:5173>. For a production-style run, `npm run build && npm 
 
 ## Telemetry
 
-Every room appends its history (rooms, seats, presence, rounds, and scores) to a SQLite file as it goes, so "how many people played this week" is a query, not a guess. Nothing reads the database and the game never depends on it: on runtimes older than Node 22.13 the server logs one line at boot and carries on without history. Query it with `sqlite3 data/telemetry.db`; mount a volume at `/data` in Docker to keep it across rebuilds.
+Every room appends its history (rooms, seats, presence, rounds, and scores) to a SQLite file as it goes, so "how many people played this week" is a query, not a guess. **Play alone** rounds run in the browser and report only when a round starts or ends: the game, the result, and the duration, with no names, IDs, or room codes. They go in `solo_events`; a tab closed mid-round leaves a start with no end. Nothing reads the database and the game never depends on it: on runtimes older than Node 22.13 the server logs one line at boot and carries on without history. Query it with `sqlite3 data/telemetry.db`; mount a volume at `/data` in Docker to keep it across rebuilds.
 
 To copy the database from a running server, use `sqlite3 telemetry.db ".backup copy.db"`. Recent rows sit in `telemetry.db-wal` until SQLite checkpoints them, so copying `telemetry.db` alone can miss them.
 

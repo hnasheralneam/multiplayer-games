@@ -12,19 +12,19 @@ const created = await fetch(`${BASE}/api/rooms`, {
 if (!created.code) fail('room create failed: ' + JSON.stringify(created));
 console.log('room', created.code);
 
+const postSolo = (report) => fetch(`${BASE}/api/solo`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(report)
+}).then((r) => r.status);
+if ((await postSolo({ kind: 'started', game: 'sudoku' })) !== 204) fail('solo report rejected');
+if ((await postSolo({ kind: 'started', game: 'nope' })) !== 400) fail('bad solo report accepted');
+console.log('solo reports accepted and validated ✓');
+
 function connect(token) {
   const ws = new WebSocket(BASE.replace('http', 'ws') + '/ws');
   const inbox = [];
   ws.on('message', (raw) => inbox.push(JSON.parse(raw.toString())));
-  const joined = new Promise((resolve, reject) => {
-    ws.on('open', () => ws.send(JSON.stringify({ t: 'join', code: created.code, name: 'X', avatar: '🦊', token })));
-    setTimeout(() => {
-      const welcome = inbox.find((m) => m.t === 'welcome');
-      welcome ? resolve(welcome) : reject(new Error('no welcome'));
-    }, 300);
-  });
-  const send = (m) => ws.send(JSON.stringify(m));
-  const drain = () => inbox.splice(0, inbox.length);
   const waitFor = async (pred, ms = 1500) => {
     const until = Date.now() + ms;
     while (Date.now() < until) {
@@ -34,6 +34,14 @@ function connect(token) {
     }
     return null;
   };
+  const joined = new Promise((resolve, reject) => {
+    ws.on('open', () => ws.send(JSON.stringify({ t: 'join', code: created.code, name: 'X', avatar: '🦊', token })));
+    waitFor((m) => m.t === 'welcome', 5000).then((welcome) =>
+      welcome ? resolve(welcome) : reject(new Error('no welcome'))
+    );
+  });
+  const send = (m) => ws.send(JSON.stringify(m));
+  const drain = () => inbox.splice(0, inbox.length);
   return { ws, joined, send, drain, waitFor, inbox };
 }
 

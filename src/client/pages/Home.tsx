@@ -127,7 +127,7 @@ export function Home() {
                 className="button button-secondary button-xl"
                 onClick={() => playAlone()}
                 disabled={Boolean(creating)}
-                title="An instant offline room. Nothing leaves this tab."
+                title="Starts instantly and works offline. Only anonymous game stats are sent."
               >
                 <IconEye size={18} />
                 Play alone

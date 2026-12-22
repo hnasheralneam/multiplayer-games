@@ -4,6 +4,7 @@ import type { Client } from '../../shared/engine/client';
 import { newId } from '../../shared/engine/crypto';
 import { Room, defaultSettings } from '../../shared/engine/room';
 import { clearCursors } from './cursors';
+import { createSoloTelemetry } from './soloTelemetry';
 import { createMessageHandler } from './roomMessages';
 import {
   initialRoomState,
@@ -78,7 +79,10 @@ export function useRoomLocal(code: string, solo: SoloRoom | null) {
       if (!roomRef.current) {
         const settings = defaultSettings();
         if (solo?.game) settings.game = solo.game;
-        roomRef.current = new Room(code, settings, null, () => undefined, { solo: true });
+        roomRef.current = new Room(code, settings, null, () => undefined, {
+          solo: true,
+          telemetry: createSoloTelemetry()
+        });
         clientRef.current = {
           id: newId(),
           send: (message) => deliverRef.current(message),

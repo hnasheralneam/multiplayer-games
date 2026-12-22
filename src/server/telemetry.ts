@@ -82,6 +82,15 @@ CREATE TABLE IF NOT EXISTS round_scores (
   PRIMARY KEY (room_id, round_id, player_id)
 );
 
+CREATE TABLE IF NOT EXISTS solo_events (
+  at          INTEGER NOT NULL,
+  kind        TEXT NOT NULL,
+  game        TEXT NOT NULL,
+  result      TEXT,
+  duration_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS solo_events_at_idx ON solo_events(at);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -103,6 +112,7 @@ interface Statements {
   roundEndInsert: StatementSync;
   scoreInsert: StatementSync;
   scoreDelete: StatementSync;
+  soloInsert: StatementSync;
 }
 
 export interface TelemetryOpenOptions {
@@ -173,6 +183,9 @@ export class SqliteTelemetry implements TelemetrySink {
            (room_id, id, game, started_at, ended_at, duration_ms, result,
             player_count, settings_json, details_json)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}')`
+      ),
+      soloInsert: this.db.prepare(
+        `INSERT INTO solo_events(at, kind, game, result, duration_ms) VALUES (?, ?, ?, ?, ?)`
       ),
       scoreDelete: this.db.prepare('DELETE FROM round_scores WHERE room_id = ? AND round_id = ?'),
       scoreInsert: this.db.prepare(
@@ -324,6 +337,17 @@ export class SqliteTelemetry implements TelemetrySink {
             JSON.stringify(score.score)
           );
         });
+        return;
+      }
+      case 'solo': {
+        const { report } = event;
+        this.sql.soloInsert.run(
+          event.at,
+          report.kind,
+          report.game,
+          report.kind === 'ended' ? report.result : null,
+          report.kind === 'ended' ? report.durationMs : null
+        );
         return;
       }
       case 'room_closed':

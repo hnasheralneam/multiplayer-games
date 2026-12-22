@@ -53,6 +53,22 @@ describe('sqlite telemetry', () => {
     vi.useRealTimers();
   });
 
+  it('records solo reports without creating a room', () => {
+    const sink = new SqliteTelemetry({ file: ':memory:' });
+    sink.emit({ t: 'solo', at: 1000, report: { kind: 'started', game: 'sudoku' } });
+    sink.emit({
+      t: 'solo',
+      at: 5000,
+      report: { kind: 'ended', game: 'sudoku', result: 'won', durationMs: 4000 }
+    });
+    expect(rows(sink, 'SELECT * FROM solo_events ORDER BY at')).toEqual([
+      { at: 1000, kind: 'started', game: 'sudoku', result: null, duration_ms: null },
+      { at: 5000, kind: 'ended', game: 'sudoku', result: 'won', duration_ms: 4000 }
+    ]);
+    expect(rows(sink, 'SELECT * FROM rooms')).toEqual([]);
+    sink.close();
+  });
+
   it('records the room, its seats, and a finished round', () => {
     const sink = new SqliteTelemetry({ file: ':memory:' });
     const room = makeRoom(sink);

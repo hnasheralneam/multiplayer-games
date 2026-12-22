@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ClientMessage } from '../shared/types';
+import type { ClientMessage, SoloReport } from '../shared/types';
 import type { CreateInput } from './registry';
 
 const gameEnum = z.enum([
@@ -100,6 +100,21 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   const result = schema.safeParse(value);
   if (!result.success) return null;
   return result.data as ClientMessage;
+}
+
+const soloReport = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('started'), game: gameEnum }),
+  z.object({
+    kind: z.literal('ended'),
+    game: gameEnum,
+    result: z.enum(['won', 'lost', 'abandoned']),
+    durationMs: z.number().int().min(0).max(7 * 24 * 60 * 60 * 1000)
+  })
+]);
+
+export function parseSoloReport(raw: unknown): SoloReport | null {
+  const result = soloReport.safeParse(raw);
+  return result.success ? result.data : null;
 }
 
 const createFields = {

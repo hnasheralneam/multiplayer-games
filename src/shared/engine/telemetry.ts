@@ -1,4 +1,4 @@
-import type { Avatar, GameKind, RoomSettings } from '../types';
+import type { Avatar, GameKind, RoomSettings, SoloReport } from '../types';
 
 export type TelemetryEvent =
   | {
@@ -60,6 +60,11 @@ export type TelemetryEvent =
       at: number;
       lastActivityAt: number;
       reason: TelemetryCloseReason;
+    }
+  | {
+      t: 'solo';
+      at: number;
+      report: SoloReport;
     };
 
 export type TelemetryLeaveReason = 'left' | 'timed_out' | 'room_closed' | 'server_restart';
