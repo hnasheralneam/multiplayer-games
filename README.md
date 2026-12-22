@@ -1,6 +1,6 @@
 # Games, together
 
-A real-time game table for people sitting in the same room. Create one four-character room, pick **Minesweeper**, **Sudoku**, **Klondike**, **FreeCell**, or **Mahjongg** together in the lobby, and come back to the lobby after every game. Two to eight players, no accounts, and no chat. **Play alone** opens the same table inside your browser tab.
+A real-time game table for people sitting in the same room. Create one four-character room, pick **Minesweeper**, **Sudoku**, **Klondike**, **FreeCell**, **Mahjongg**, **Word Search**, or **Memory** together in the lobby, and come back to the lobby after every game. Two to eight players, no accounts, and no chat. **Play alone** opens the same table inside your browser tab.
 
 The link is the product: create a room, show the QR or say the code, and everyone is on the same board in seconds. The same room and link survive rematches.
 
@@ -26,6 +26,8 @@ The link is the product: create a room, show the QR or say the code, and everyon
 - **Sudoku**: one shared 9×9 grid. Wrong digits turn red and anyone can replace them.
 - **Klondike and FreeCell**: solitaire on one shared table. No turns, no private deals; anyone can pick up the next card.
 - **Mahjongg**: one shared stack of tiles. Match free pairs and clear the board together.
+- **Word Search**: versus. Race to claim hidden words on one shared grid, with a visible word list or only the category and word lengths.
+- **Memory**: versus, with no turns. Flip two cards at a time; a match scores, and streaks score more.
 
 ## How a room works
 
@@ -59,9 +61,11 @@ Open <http://localhost:5173>. For a production-style run, `npm run build && npm 
 
 Every room appends its history (rooms, seats, presence, rounds, and scores) to a SQLite file as it goes, so "how many people played this week" is a query, not a guess. Nothing reads the database and the game never depends on it: on runtimes older than Node 22.13 the server logs one line at boot and carries on without history. Query it with `sqlite3 data/telemetry.db`; mount a volume at `/data` in Docker to keep it across rebuilds.
 
+To copy the database from a running server, use `sqlite3 telemetry.db ".backup copy.db"`. Recent rows sit in `telemetry.db-wal` until SQLite checkpoints them, so copying `telemetry.db` alone can miss them.
+
 ## Tests
 
 ```bash
-npm test           # board, solitaire, sudoku, mahjong, room, protocol, and code tests
+npm test           # game engines, rooms, telemetry, and client tests
 npm run typecheck  # tsc --noEmit
 ```

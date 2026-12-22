@@ -8,3 +8,6 @@ data
 shot-*.png
 .shots/
 .neo-shots/
+*.db
+*.db-shm
+*.db-wal

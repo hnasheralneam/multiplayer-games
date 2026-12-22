@@ -4,6 +4,10 @@ import { makeContext, searchDfs, solveSolitaire } from './solitaireSolver';
 import { autoPlaySafe, playMove } from '../../shared/solitaire';
 import type { SolitaireSlot } from '../../shared/types';
 
+// Dealt games are limited by nodes, not time, so a slow or busy machine gets the same verdict.
+const DEALT_GAME_LIMITS = { budgetMs: Infinity, maxNodes: 20_000 };
+const DEALT_GAME_TIMEOUT_MS = 60_000;
+
 function bareState(overrides: Partial<SolitaireState> = {}): SolitaireState {
   return {
     variant: 'freecell',
@@ -156,35 +160,29 @@ describe('solveSolitaire', () => {
 
   it('solves a freshly dealt FreeCell game', () => {
     const state = dealSolitaire('freecell', 12345);
-    expect(solveSolitaire(state, { budgetMs: 9000, maxNodes: 900_000 })).toBe('solvable');
-  });
+    expect(solveSolitaire(state, DEALT_GAME_LIMITS)).toBe('solvable');
+  }, DEALT_GAME_TIMEOUT_MS);
 
   it('solves an early Klondike draw-1 position', () => {
     const state = dealSolitaire('klondike', 2, 1);
-    expect(solveSolitaire(state, { budgetMs: 9000, maxNodes: 900_000 })).toBe('solvable');
-  });
+    expect(solveSolitaire(state, DEALT_GAME_LIMITS)).toBe('solvable');
+  }, DEALT_GAME_TIMEOUT_MS);
 });
 
 describe('searchBestFirst encoded-heap rework (B7)', () => {
 
   it('verdicts dealt FreeCell games identically to the reference', () => {
-    expect(solveSolitaire(dealSolitaire('freecell', 55), { budgetMs: 5000 })).toBe('solvable');
-    expect(solveSolitaire(dealSolitaire('freecell', 12), { budgetMs: 5000 })).toBe('solvable');
+    expect(solveSolitaire(dealSolitaire('freecell', 55), DEALT_GAME_LIMITS)).toBe('solvable');
+    expect(solveSolitaire(dealSolitaire('freecell', 12), DEALT_GAME_LIMITS)).toBe('solvable');
 
-    expect(solveSolitaire(dealSolitaire('freecell', 2024), { budgetMs: 5000 })).toBe('solvable');
-  });
+    expect(solveSolitaire(dealSolitaire('freecell', 2024), DEALT_GAME_LIMITS)).toBe('solvable');
+  }, DEALT_GAME_TIMEOUT_MS);
 
   it('verdicts dealt Klondike games identically to the reference', () => {
-    expect(solveSolitaire(dealSolitaire('klondike', 12, 1), { budgetMs: 5000 })).toBe(
-      'solvable'
-    );
-    expect(solveSolitaire(dealSolitaire('klondike', 777, 3), { budgetMs: 5000 })).toBe(
-      'solvable'
-    );
-    expect(solveSolitaire(dealSolitaire('klondike', 31337, 1), { budgetMs: 5000 })).toBe(
-      'solvable'
-    );
-  });
+    expect(solveSolitaire(dealSolitaire('klondike', 12, 1), DEALT_GAME_LIMITS)).toBe('solvable');
+    expect(solveSolitaire(dealSolitaire('klondike', 777, 3), DEALT_GAME_LIMITS)).toBe('solvable');
+    expect(solveSolitaire(dealSolitaire('klondike', 31337, 1), DEALT_GAME_LIMITS)).toBe('solvable');
+  }, DEALT_GAME_TIMEOUT_MS);
 
   it('round-trips occupied free cells through the encoded heap payload', () => {
 
